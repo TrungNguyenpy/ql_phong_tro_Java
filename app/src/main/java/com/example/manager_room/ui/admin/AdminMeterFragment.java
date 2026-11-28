@@ -26,6 +26,10 @@ public class AdminMeterFragment extends Fragment {
     private List<RentalRoom> roomList = new ArrayList<>();
     private String selectedRoomId = null;
 
+    private final List<Integer> years = new ArrayList<>();
+    private int curMonth, curYear;
+    private int contextRequest = 0;   // bỏ qua kết quả của lần tải cũ khi người dùng đổi lựa chọn
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
@@ -37,6 +41,8 @@ public class AdminMeterFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         adminViewModel = new ViewModelProvider(this).get(AdminViewModel.class);
+
+        setupPeriodSpinners();
 
         adminViewModel.getAllRooms().observe(getViewLifecycleOwner(), rooms -> {
             if (rooms == null || rooms.isEmpty() || binding == null) return;
@@ -54,13 +60,25 @@ public class AdminMeterFragment extends Fragment {
             int index = keep >= 0 && keep < roomList.size() ? keep : 0;
             binding.spinnerRooms.setSelection(index);
             selectedRoomId = roomList.get(index).getId();
+            refreshContext();
         });
+
+        AdapterView.OnItemSelectedListener refreshListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
+                refreshContext();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) { }
+        };
 
         binding.spinnerRooms.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
                 if (position >= 0 && position < roomList.size()) {
                     selectedRoomId = roomList.get(position).getId();
+                    refreshContext();
                 }
             }
 
@@ -69,49 +87,162 @@ public class AdminMeterFragment extends Fragment {
                 selectedRoomId = null;
             }
         });
+        binding.spinnerMonth.setOnItemSelectedListener(refreshListener);
+        binding.spinnerYear.setOnItemSelectedListener(refreshListener);
 
-        binding.btnSaveMeter.setOnClickListener(v -> {
-            if (selectedRoomId == null) {
-                toast("Vui lòng chọn phòng trọ trước!");
+        binding.btnSaveMeter.setOnClickListener(v -> saveReading());
+    }
+
+    private void setupPeriodSpinners() {
+        Calendar now = Calendar.getInstance();
+        curMonth = now.get(Calendar.MONTH) + 1;
+        curYear = now.get(Calendar.YEAR);
+
+        List<String> months = new ArrayList<>();
+        for (int m = 1; m <= 12; m++) months.add("Tháng " + m);
+        ArrayAdapter<String> monthAdapter = new ArrayAdapter<>(requireContext(),
+                android.R.layout.simple_spinner_item, months);
+        monthAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        binding.spinnerMonth.setAdapter(monthAdapter);
+        binding.spinnerMonth.setSelection(curMonth - 1);
+
+        // Năm hiện tại trước, lùi dần 3 năm
+        years.clear();
+        List<String> yearNames = new ArrayList<>();
+        for (int y = curYear; y >= curYear - 3; y--) {
+            years.add(y);
+            yearNames.add("Năm " + y);
+        }
+        ArrayAdapter<String> yearAdapter = new ArrayAdapter<>(requireContext(),
+                android.R.layout.simple_spinner_item, yearNames);
+        yearAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        binding.spinnerYear.setAdapter(yearAdapter);
+        binding.spinnerYear.setSelection(0);
+    }
+
+    private int selectedMonth() {
+        return binding.spinnerMonth.getSelectedItemPosition() + 1;
+    }
+
+    private int selectedYear() {
+        int pos = binding.spinnerYear.getSelectedItemPosition();
+        return pos >= 0 && pos < years.size() ? years.get(pos) : curYear;
+    }
+
+    // Tải số cũ của kỳ đang chọn, hiện/ẩn ô "Chỉ số đầu kỳ"
+    private void refreshContext() {
+        if (binding == null || selectedRoomId == null) return;
+        final int request = ++contextRequest;
+        adminViewModel.loadMeterContext(selectedRoomId, selectedMonth(), selectedYear(),
+                new AdminViewModel.MeterContextCallback() {
+                    @Override
+                    public void onLoaded(AdminViewModel.MeterContext c) {
+                        if (binding == null || request != contextRequest) return;
+
+                        StringBuilder hint = new StringBuilder();
+                        if (c.hasPrev || c.hasExisting) {
+                            hint.append("Số cũ: ").append(c.oldElectricity).append(" kWh | ")
+                                    .append(c.oldWater).append(" m³");
+                        }
+                        if (c.hasExisting) {
+                            hint.append("\nKỳ này đã ghi: ").append(c.existingNewElectricity).append(" kWh | ")
+                                    .append(c.existingNewWater).append(" m³ (nhập lại để cập nhật)");
+                        }
+                        if (c.hasNext) {
+                            hint.append("\nKhông được vượt số cũ của kỳ sau: ").append(c.nextOldElectricity)
+                                    .append(" kWh | ").append(c.nextOldWater).append(" m³");
+                        }
+                        binding.tvOldHint.setText(hint.length() == 0
+                                ? "Phòng chưa có số liệu: nhập chỉ số đầu kỳ bên dưới." : hint.toString());
+
+                        if (!c.hasPrev) {
+                            binding.llInitial.setVisibility(View.VISIBLE);
+                            if (c.hasExisting) {
+                                binding.etInitElectricity.setText(String.valueOf(c.oldElectricity));
+                                binding.etInitWater.setText(String.valueOf(c.oldWater));
+                            } else {
+                                binding.etInitElectricity.setText("");
+                                binding.etInitWater.setText("");
+                            }
+                        } else {
+                            binding.llInitial.setVisibility(View.GONE);
+                        }
+                    }
+
+                    @Override
+                    public void onError(String error) {
+                        if (binding == null || request != contextRequest) return;
+                        binding.tvOldHint.setText(error);
+                    }
+                });
+    }
+
+    private void saveReading() {
+        if (selectedRoomId == null) {
+            toast("Vui lòng chọn phòng trọ trước!");
+            return;
+        }
+
+        String elecStr = binding.etNewElectricity.getText().toString().trim();
+        String waterStr = binding.etNewWater.getText().toString().trim();
+        if (elecStr.isEmpty() || waterStr.isEmpty()) {
+            toast("Vui lòng nhập đầy đủ chỉ số!");
+            return;
+        }
+
+        int newElec, newWater;
+        try {
+            newElec = Integer.parseInt(elecStr);
+            newWater = Integer.parseInt(waterStr);
+        } catch (NumberFormatException e) {
+            toast("Chỉ số không hợp lệ!");
+            return;
+        }
+
+        Integer initElec = null, initWater = null;
+        if (binding.llInitial.getVisibility() == View.VISIBLE) {
+            String ie = binding.etInitElectricity.getText().toString().trim();
+            String iw = binding.etInitWater.getText().toString().trim();
+            if (ie.isEmpty() || iw.isEmpty()) {
+                toast("Hãy nhập chỉ số điện và nước đầu kỳ!");
                 return;
             }
-
-            String elecStr = binding.etNewElectricity.getText().toString().trim();
-            String waterStr = binding.etNewWater.getText().toString().trim();
-            if (elecStr.isEmpty() || waterStr.isEmpty()) {
-                toast("Vui lòng nhập đầy đủ chỉ số!");
-                return;
-            }
-
-            int newElec, newWater;
             try {
-                newElec = Integer.parseInt(elecStr);
-                newWater = Integer.parseInt(waterStr);
+                initElec = Integer.parseInt(ie);
+                initWater = Integer.parseInt(iw);
             } catch (NumberFormatException e) {
-                toast("Chỉ số không hợp lệ!");
+                toast("Chỉ số đầu kỳ không hợp lệ!");
                 return;
             }
+        }
 
-            Calendar calendar = Calendar.getInstance();
-            int month = calendar.get(Calendar.MONTH) + 1;
-            int year = calendar.get(Calendar.YEAR);
+        int month = selectedMonth();
+        int year = selectedYear();
+        if (year * 100 + month > curYear * 100 + curMonth) {
+            toast("Không thể ghi chỉ số cho tháng trong tương lai!");
+            return;
+        }
 
-            adminViewModel.saveOrUpdateMeterReading(selectedRoomId, month, year, newElec, newWater,
-                    new AdminViewModel.SaveCallback() {
-                        @Override
-                        public void onSuccess(String message) {
-                            if (binding == null) return;
-                            toast(message);
-                            binding.etNewElectricity.setText("");
-                            binding.etNewWater.setText("");
-                        }
+        binding.btnSaveMeter.setEnabled(false);
+        adminViewModel.saveOrUpdateMeterReading(selectedRoomId, month, year, newElec, newWater,
+                initElec, initWater, new AdminViewModel.SaveCallback() {
+                    @Override
+                    public void onSuccess(String message) {
+                        if (binding == null) return;
+                        binding.btnSaveMeter.setEnabled(true);
+                        toast(message);
+                        binding.etNewElectricity.setText("");
+                        binding.etNewWater.setText("");
+                        refreshContext();
+                    }
 
-                        @Override
-                        public void onError(String error) {
-                            toast(error);
-                        }
-                    });
-        });
+                    @Override
+                    public void onError(String error) {
+                        if (binding == null) return;
+                        binding.btnSaveMeter.setEnabled(true);
+                        toast(error);
+                    }
+                });
     }
 
     private void toast(String message) {

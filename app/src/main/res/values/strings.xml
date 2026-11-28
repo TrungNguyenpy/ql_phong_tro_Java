@@ -1,4 +1,11 @@
 <resources>
     <string name="app_name">manager_room</string>
 
+    <string name="meter_period_label">Kỳ ghi (tháng / năm)</string>
+    <string name="meter_month_cd">Chọn tháng ghi chỉ số</string>
+    <string name="meter_year_cd">Chọn năm ghi chỉ số</string>
+    <string name="meter_init_elec_label">Chỉ số điện đầu kỳ (kWh)</string>
+    <string name="meter_init_elec_hint">Số điện trên đồng hồ lúc bắt đầu</string>
+    <string name="meter_init_water_label">Chỉ số nước đầu kỳ (m³)</string>
+    <string name="meter_init_water_hint">Số nước trên đồng hồ lúc bắt đầu</string>
 </resources>

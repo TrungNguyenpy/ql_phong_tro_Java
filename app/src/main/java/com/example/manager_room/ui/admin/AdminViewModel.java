@@ -40,6 +40,7 @@ public class AdminViewModel extends AndroidViewModel {
     private final LiveData<List<RentalRoom>> rooms;
     private final LiveData<List<Invoice>> invoices;
     private final LiveData<List<UserProfile>> tenants;
+    private final LiveData<List<Contract>> activeContracts;
 
     public interface ActionCallback {
         void onSuccess();
@@ -64,6 +65,9 @@ public class AdminViewModel extends AndroidViewModel {
                 d -> d.toObject(Invoice.class), Sorters.INVOICES_NEWEST_FIRST);
         tenants = new FirestoreListLiveData<UserProfile>(db.collection("users").whereEqualTo("role", "USER"),
                 UserProfile::fromDoc, (a, b) -> a.getFullName().compareToIgnoreCase(b.getFullName()));
+        activeContracts = new FirestoreListLiveData<Contract>(
+                db.collection("contracts").whereEqualTo("status", "ACTIVE"),
+                d -> d.toObject(Contract.class), null);
     }
 
     // ---------- Truy vấn LiveData ----------
@@ -72,6 +76,8 @@ public class AdminViewModel extends AndroidViewModel {
     public LiveData<List<Invoice>> getAllInvoices() { return invoices; }
 
     public LiveData<List<UserProfile>> getAllTenants() { return tenants; }
+
+    public LiveData<List<Contract>> getActiveContracts() { return activeContracts; }
 
     public LiveData<Integer> getRoomCountByStatus(String status) {
         return Transformations.map(rooms, list -> {
@@ -159,6 +165,23 @@ public class AdminViewModel extends AndroidViewModel {
     public void createContract(String roomId, String roomNumber, UserProfile tenant, String startDate,
                                String endDate, double rentalPrice, double deposit, String terms,
                                ActionCallback callback) {
+        // Kiểm tra lại trên máy chủ: một người thuê chỉ có một hợp đồng đang hiệu lực
+        db.collection("contracts")
+                .whereEqualTo("tenantId", tenant.getUid())
+                .whereEqualTo("status", "ACTIVE")
+                .limit(1).get().addOnSuccessListener(snap -> {
+                    if (!snap.isEmpty()) {
+                        callback.onError("Người thuê này đã có hợp đồng đang hiệu lực!");
+                        return;
+                    }
+                    createContractTx(roomId, roomNumber, tenant, startDate, endDate,
+                            rentalPrice, deposit, terms, callback);
+                }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    private void createContractTx(String roomId, String roomNumber, UserProfile tenant, String startDate,
+                                  String endDate, double rentalPrice, double deposit, String terms,
+                                  ActionCallback callback) {
         DocumentReference roomRef = db.collection("rooms").document(roomId);
         DocumentReference contractRef = db.collection("contracts").document();
 
@@ -201,39 +224,128 @@ public class AdminViewModel extends AndroidViewModel {
     }
 
     // ---------- Điện nước ----------
+    // Ngữ cảnh của một kỳ (tháng/năm) trong chuỗi chỉ số của phòng
+    public static class MeterContext {
+        public boolean hasPrev, hasExisting, hasNext;
+        public int oldElectricity, oldWater;             // số cũ áp dụng cho kỳ đang chọn
+        public int existingNewElectricity, existingNewWater;
+        public int nextOldElectricity, nextOldWater;     // số cũ của kỳ liền sau
+        public MeterReading existing;
+    }
+
+    public interface MeterContextCallback {
+        void onLoaded(MeterContext ctx);
+        void onError(String error);
+    }
+
+    public void loadMeterContext(String roomId, int month, int year, MeterContextCallback callback) {
+        db.collection("meterReadings").whereEqualTo("roomId", roomId).get()
+                .addOnSuccessListener(snap -> callback.onLoaded(buildMeterContext(snap, month, year)))
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    private static MeterContext buildMeterContext(QuerySnapshot readings, int month, int year) {
+        int key = year * 100 + month;
+        MeterReading prev = null, next = null, existing = null;
+        for (DocumentSnapshot d : readings.getDocuments()) {
+            MeterReading r = d.toObject(MeterReading.class);
+            if (r == null) continue;
+            int k = r.getYear() * 100 + r.getMonth();
+            if (k == key) {
+                existing = r;
+            } else if (k < key) {
+                if (prev == null || k > prev.getYear() * 100 + prev.getMonth()) prev = r;
+            } else {
+                if (next == null || k < next.getYear() * 100 + next.getMonth()) next = r;
+            }
+        }
+        MeterContext c = new MeterContext();
+        c.existing = existing;
+        c.hasExisting = existing != null;
+        c.hasPrev = prev != null;
+        if (prev != null) {
+            c.oldElectricity = prev.getNewElectricity();
+            c.oldWater = prev.getNewWater();
+        } else if (existing != null) {
+            c.oldElectricity = existing.getOldElectricity();
+            c.oldWater = existing.getOldWater();
+        }
+        if (existing != null) {
+            c.existingNewElectricity = existing.getNewElectricity();
+            c.existingNewWater = existing.getNewWater();
+        }
+        if (next != null) {
+            c.hasNext = true;
+            c.nextOldElectricity = next.getOldElectricity();
+            c.nextOldWater = next.getOldWater();
+        }
+        return c;
+    }
+
+    // initElectricity/initWater chỉ cần khi kỳ đang chọn chưa có kỳ liền trước (lần ghi đầu của phòng)
     public void saveOrUpdateMeterReading(String roomId, int month, int year, int newElectricity,
-                                         int newWater, SaveCallback callback) {
+                                         int newWater, Integer initElectricity, Integer initWater,
+                                         SaveCallback callback) {
         Task<QuerySnapshot> readingsTask = db.collection("meterReadings").whereEqualTo("roomId", roomId).get();
         Task<QuerySnapshot> contractTask = activeContractQuery(roomId).get();
 
         Tasks.whenAllSuccess(readingsTask, contractTask).addOnSuccessListener(results -> {
             QuerySnapshot readings = (QuerySnapshot) results.get(0);
             QuerySnapshot contracts = (QuerySnapshot) results.get(1);
-            String tenantId = contracts.isEmpty() ? "" : contracts.getDocuments().get(0).getString("tenantId");
-            final String tid = tenantId == null ? "" : tenantId;
+            String currentTenantRaw = contracts.isEmpty() ? "" : contracts.getDocuments().get(0).getString("tenantId");
+            final String currentTenant = currentTenantRaw == null ? "" : currentTenantRaw;
 
-            MeterReading existing = null;
-            for (DocumentSnapshot d : readings.getDocuments()) {
-                MeterReading r = d.toObject(MeterReading.class);
-                if (r != null && r.getMonth() == month && r.getYear() == year) {
-                    existing = r;
-                    break;
+            MeterContext c = buildMeterContext(readings, month, year);
+            int oldElec = c.oldElectricity;
+            int oldWater = c.oldWater;
+            if (!c.hasPrev) {
+                if (initElectricity == null || initWater == null) {
+                    callback.onError("Hãy nhập chỉ số điện và nước đầu kỳ!");
+                    return;
                 }
+                oldElec = initElectricity;
+                oldWater = initWater;
             }
-            MeterReading latest = latestReading(readings);
 
-            if (existing != null) {
-                db.collection("meterReadings").document(existing.getId())
-                        .update("newElectricity", newElectricity, "newWater", newWater, "tenantId", tid)
+            if (newElectricity < oldElec) {
+                callback.onError("Chỉ số điện mới (" + newElectricity + ") không được nhỏ hơn số cũ (" + oldElec + ")!");
+                return;
+            }
+            if (newWater < oldWater) {
+                callback.onError("Chỉ số nước mới (" + newWater + ") không được nhỏ hơn số cũ (" + oldWater + ")!");
+                return;
+            }
+            if (c.hasNext && newElectricity > c.nextOldElectricity) {
+                callback.onError("Chỉ số điện mới (" + newElectricity + ") không được lớn hơn số cũ của kỳ sau ("
+                        + c.nextOldElectricity + ")!");
+                return;
+            }
+            if (c.hasNext && newWater > c.nextOldWater) {
+                callback.onError("Chỉ số nước mới (" + newWater + ") không được lớn hơn số cũ của kỳ sau ("
+                        + c.nextOldWater + ")!");
+                return;
+            }
+
+            if (c.existing != null) {
+                // Giữ nguyên người thuê đã gắn với số liệu cũ, tránh gán kỳ cũ cho người thuê mới
+                String oldTid = c.existing.getTenantId();
+                String tid = (oldTid != null && !oldTid.isEmpty()) ? oldTid : currentTenant;
+                Map<String, Object> updates = new HashMap<>();
+                updates.put("oldElectricity", oldElec);
+                updates.put("newElectricity", newElectricity);
+                updates.put("oldWater", oldWater);
+                updates.put("newWater", newWater);
+                updates.put("tenantId", tid);
+                db.collection("meterReadings").document(c.existing.getId()).update(updates)
                         .addOnSuccessListener(v -> callback.onSuccess(
                                 "Đã cập nhật chỉ số điện nước cho tháng " + month + "/" + year))
                         .addOnFailureListener(e -> callback.onError(errorText(e)));
             } else {
-                int oldElec = latest != null ? latest.getNewElectricity() : 0;
-                int oldWater = latest != null ? latest.getNewWater() : 0;
                 db.collection("meterReadings")
-                        .add(new MeterReading(roomId, tid, month, year, oldElec, newElectricity, oldWater, newWater))
-                        .addOnSuccessListener(ref -> callback.onSuccess("Đã lưu thành công chỉ số điện nước mới!"))
+                        .add(new MeterReading(roomId, currentTenant, month, year,
+                                oldElec, newElectricity, oldWater, newWater))
+                        .addOnSuccessListener(ref -> callback.onSuccess(
+                                "Đã lưu chỉ số điện nước tháng " + month + "/" + year))
                         .addOnFailureListener(e -> callback.onError(errorText(e)));
             }
         }).addOnFailureListener(e -> callback.onError(errorText(e)));

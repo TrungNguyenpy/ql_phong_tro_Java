@@ -48,7 +48,10 @@ service cloud.firestore {
 
     match /meterReadings/{id} {
       allow read: if isAdmin() || isMine();
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.newElectricity >= request.resource.data.oldElectricity
+        && request.resource.data.newWater >= request.resource.data.oldWater;
+      allow delete: if isAdmin();
     }
 
     match /invoices/{id} {

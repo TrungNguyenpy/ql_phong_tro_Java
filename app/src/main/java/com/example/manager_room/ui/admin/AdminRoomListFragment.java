@@ -23,6 +23,7 @@ import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 
 import com.example.manager_room.R;
+import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.FragmentAdminRoomListBinding;
@@ -35,14 +36,17 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class AdminRoomListFragment extends Fragment {
     private FragmentAdminRoomListBinding binding;
     private AdminViewModel adminViewModel;
     private RoomAdapter adapter;
     private List<UserProfile> tenantList = new ArrayList<>();
+    private List<Contract> activeContracts = new ArrayList<>();
     private List<RentalRoom> allRooms = new ArrayList<>();
     private String query = "";
     private int tabIndex = 0;
@@ -84,6 +88,10 @@ public class AdminRoomListFragment extends Fragment {
 
         adminViewModel.getAllTenants().observe(getViewLifecycleOwner(), tenants -> {
             if (tenants != null) tenantList = tenants;
+        });
+
+        adminViewModel.getActiveContracts().observe(getViewLifecycleOwner(), contracts -> {
+            if (contracts != null) activeContracts = contracts;
         });
 
         binding.tabRooms.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -132,6 +140,18 @@ public class AdminRoomListFragment extends Fragment {
             return;
         }
 
+        // Bỏ người thuê đã có hợp đồng đang hiệu lực
+        Set<String> busy = new HashSet<>();
+        for (Contract c : activeContracts) busy.add(c.getTenantId());
+        final List<UserProfile> candidates = new ArrayList<>();
+        for (UserProfile u : tenantList) {
+            if (!busy.contains(u.getUid())) candidates.add(u);
+        }
+        if (candidates.isEmpty()) {
+            toast("Tất cả người thuê đã có hợp đồng đang hiệu lực!");
+            return;
+        }
+
         LinearLayout container = newContainer();
         ScrollView scroll = new ScrollView(requireContext());
         scroll.addView(container);
@@ -143,7 +163,7 @@ public class AdminRoomListFragment extends Fragment {
         container.addView(label);
 
         List<String> names = new ArrayList<>();
-        for (UserProfile u : tenantList) {
+        for (UserProfile u : candidates) {
             names.add(u.getFullName() + " (" + u.getPhone() + ")");
         }
         Spinner spinnerTenant = new Spinner(requireContext());
@@ -186,7 +206,7 @@ public class AdminRoomListFragment extends Fragment {
                         return;
                     }
 
-                    adminViewModel.createContract(room.getId(), room.getRoomNumber(), tenantList.get(pos),
+                    adminViewModel.createContract(room.getId(), room.getRoomNumber(), candidates.get(pos),
                             start, end, room.getPrice(), deposit, "Thanh toán đầu tháng",
                             new AdminViewModel.ActionCallback() {
                                 @Override
