@@ -80,7 +80,8 @@ public class ContractTextBuilder {
                 .append("3.1. Giá thuê: <b>").append(rent).append(" đồng/tháng</b> (Bằng chữ: ").append(words(c.getRentalPrice())).append(").<br>")
                 .append("3.2. Giá thuê chưa bao gồm tiền điện, nước và các chi phí dịch vụ khác.<br>")
                 .append("3.3. Tiền điện: ").append(rate(l.get(LandlordInfo.ELEC))).append(" đồng/kWh; tiền nước: ")
-                .append(rate(l.get(LandlordInfo.WATER))).append(" đồng/m³, tính theo chỉ số công tơ hằng tháng.<br>")
+                .append(rate(l.get(LandlordInfo.WATER))).append(" đồng/m³, tính theo chỉ số công tơ hằng tháng.")
+                .append(serviceFeeText(l.get(LandlordInfo.SERVICE))).append("<br>")
                 .append("3.4. Bên B thanh toán vào ngày ").append(v(l.get(LandlordInfo.PAY_DAY)))
                 .append(" hằng tháng, bằng tiền mặt hoặc chuyển khoản.<br>")
                 .append("3.5. Bên A chỉ được điều chỉnh giá thuê khi thông báo bằng văn bản trước ít nhất 30 ngày và được Bên B đồng ý.<br><br>");
@@ -108,9 +109,18 @@ public class ContractTextBuilder {
 
         h.append("<b>Điều 7. Chấm dứt hợp đồng</b><br>")
                 .append("7.1. Hợp đồng chấm dứt khi hết thời hạn, khi hai bên thỏa thuận chấm dứt, khi phòng hư hỏng nặng không thể sử dụng, ")
-                .append("hoặc khi một bên đơn phương chấm dứt theo quy định tại Điều 171 và Điều 172 Luật Nhà ở năm 2023.<br>")
-                .append("7.2. Bên đơn phương chấm dứt phải thông báo trước cho bên kia theo thời hạn pháp luật quy định (tối thiểu 30 ngày nếu pháp luật không quy định khác).<br>")
-                .append("7.3. Khi chấm dứt, Bên B bàn giao phòng; hai bên quyết toán tiền thuê, điện, nước và tiền cọc trong vòng 07 ngày.<br><br>");
+                .append("hoặc khi một bên đơn phương chấm dứt theo quy định tại Điều 171 và Điều 172 Luật Nhà ở năm 2023. ")
+                .append("Trường hợp nhà ở hư hỏng nặng, có nguy cơ sập đổ hoặc thuộc diện bị giải tỏa, phá dỡ, ")
+                .append("Bên A thông báo cho Bên B trước ít nhất 30 ngày.<br>")
+                .append("7.2. Bên đơn phương chấm dứt phải thông báo trước cho bên kia ít nhất 30 ngày, ")
+                .append("trừ khi hai bên có thỏa thuận khác hoặc pháp luật có quy định khác.<br>")
+                .append("7.3. Các căn cứ đơn phương chấm dứt (theo Điều 172 Luật Nhà ở năm 2023, tóm lược):<br>")
+                .append("a) Bên A được chấm dứt khi Bên B không trả tiền thuê từ 03 tháng trở lên mà không có lý do chính đáng; ")
+                .append("sử dụng nhà không đúng mục đích; cố ý làm hư hỏng nghiêm trọng nhà ở; tự ý sửa chữa, cải tạo, cho thuê lại khi chưa có sự đồng ý của Bên A; ")
+                .append("làm mất vệ sinh, trật tự chung nhiều lần dù đã được nhắc nhở.<br>")
+                .append("b) Bên B được chấm dứt khi Bên A không sửa chữa nhà ở hư hỏng nặng; tăng giá thuê bất hợp lý hoặc trái thỏa thuận; ")
+                .append("quyền sử dụng nhà bị hạn chế do lợi ích của người khác.<br>")
+                .append("7.4. Khi chấm dứt, Bên B bàn giao phòng; hai bên quyết toán tiền thuê, điện, nước và tiền cọc trong vòng 07 ngày.<br><br>");
 
         h.append("<b>Điều 8. Cam kết chung và giải quyết tranh chấp</b><br>")
                 .append("8.1. Bên A cam kết có quyền cho thuê hợp pháp, nhà ở không có tranh chấp và không bị kê biên; Bên B cam kết thông tin cá nhân khai trong hợp đồng là đúng sự thật.<br>")
@@ -118,7 +128,7 @@ public class ContractTextBuilder {
                 .append("nếu không thành thì đưa ra Tòa án nhân dân có thẩm quyền giải quyết theo quy định của pháp luật.<br><br>");
 
         h.append("<b>Điều 9. Thỏa thuận khác</b><br>")
-                .append(TextUtils.isEmpty(c.getTerms()) ? "Không có." : TextUtils.htmlEncode(c.getTerms()))
+                .append(TextUtils.isEmpty(c.getTerms()) ? "Không có." : TextUtils.htmlEncode(c.getTerms().trim()).replace("\n", "<br>"))
                 .append("<br><br>");
 
         h.append("<b>Điều 10. Hiệu lực hợp đồng</b><br>")
@@ -155,6 +165,17 @@ public class ContractTextBuilder {
             return money(Double.parseDouble(s.trim()));
         } catch (Exception e) {
             return DOTS;
+        }
+    }
+
+    // Phí dịch vụ: chỉ in khi > 0; trống hoặc 0 thì bỏ dòng này
+    private static String serviceFeeText(String s) {
+        try {
+            double a = Double.parseDouble(s.trim());
+            if (a <= 0) return "";
+            return " Phí dịch vụ: " + money(a) + " đồng/tháng.";
+        } catch (Exception e) {
+            return "";
         }
     }
 

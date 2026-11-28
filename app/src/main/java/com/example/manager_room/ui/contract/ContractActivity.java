@@ -217,17 +217,19 @@ public class ContractActivity extends AppCompatActivity {
     private void showLandlordDialog() {
         String[] keys = {LandlordInfo.NAME, LandlordInfo.CCCD, LandlordInfo.PHONE, LandlordInfo.ADDRESS,
                 LandlordInfo.PROPERTY, LandlordInfo.PAY_DAY, LandlordInfo.ELEC, LandlordInfo.WATER,
-                LandlordInfo.SERVICE};
+                LandlordInfo.SERVICE, LandlordInfo.DEFAULT_TERMS};
         String[] labels = {getString(R.string.ct_ll_name), getString(R.string.ct_ll_cccd),
                 getString(R.string.ct_ll_phone), getString(R.string.ct_ll_address),
                 getString(R.string.ct_ll_property), getString(R.string.ct_ll_pay_day),
                 getString(R.string.ct_ll_elec), getString(R.string.ct_ll_water),
-                getString(R.string.landlord_service_fee_label)};
+                getString(R.string.landlord_service_fee_label),
+                getString(R.string.ct_ll_default_terms)};
         int[] types = {InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE,
                 InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_TEXT,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER,
-                InputType.TYPE_CLASS_NUMBER};
+                InputType.TYPE_CLASS_NUMBER,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE};
 
         LinearLayout container = newContainer();
         ScrollView scroll = new ScrollView(this);

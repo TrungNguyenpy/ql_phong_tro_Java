@@ -24,6 +24,7 @@ import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.DialogMoveOutBinding;
 import com.example.manager_room.databinding.ItemFormFieldBinding;
 import com.example.manager_room.util.DialogUtils;
+import com.example.manager_room.util.LandlordInfo;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.SimpleDateFormat;
@@ -47,6 +48,20 @@ public class ContractDialogs {
             toast(fragment, ctx.getString(R.string.cd_no_tenants));
             return;
         }
+        // Mẫu Điều 9 mặc định lấy từ settings/landlord; lỗi mạng hoặc chưa cấu hình thì dùng mẫu trong strings.xml
+        final LandlordInfo landlord = new LandlordInfo();
+        landlord.load(() -> {
+            if (!fragment.isAdded()) return;
+            String t = landlord.get(LandlordInfo.DEFAULT_TERMS).trim();
+            if (t.isEmpty()) t = fragment.requireContext().getString(R.string.cd_default_terms);
+            showAssignDialog(fragment, room, tenants, activeContracts, vm, t);
+        });
+    }
+
+    private static void showAssignDialog(Fragment fragment, RentalRoom room, List<UserProfile> tenants,
+                                         List<Contract> activeContracts, AdminViewModel vm,
+                                         String defaultTerms) {
+        Context ctx = fragment.requireContext();
 
         // Bỏ người thuê đã có hợp đồng đang hiệu lực
         Set<String> busy = new HashSet<>();
@@ -96,6 +111,8 @@ public class ContractDialogs {
         ItemFormFieldBinding fEnd = addField(fragment, container, R.string.cd_end, InputType.TYPE_CLASS_TEXT, nextYear);
         ItemFormFieldBinding fDeposit = addField(fragment, container, R.string.cd_deposit, InputType.TYPE_CLASS_NUMBER,
                 String.valueOf((long) room.getPrice()));
+        ItemFormFieldBinding fTerms = addField(fragment, container, R.string.cd_terms,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, defaultTerms);
 
         DialogUtils.showForm(new MaterialAlertDialogBuilder(ctx)
                 .setTitle(ctx.getString(R.string.cd_title, room.getRoomNumber()))
@@ -106,6 +123,7 @@ public class ContractDialogs {
                     String start = fStart.etFieldValue.getText().toString().trim();
                     String end = fEnd.etFieldValue.getText().toString().trim();
                     String depositStr = fDeposit.etFieldValue.getText().toString().trim();
+                    String terms = fTerms.etFieldValue.getText().toString().trim();
 
                     if (!isValidDateRange(start, end)) {
                         toast(fragment, ctx.getString(R.string.cd_bad_dates));
@@ -120,7 +138,7 @@ public class ContractDialogs {
                     }
 
                     vm.createContract(room.getId(), room.getRoomNumber(), candidates.get(pos),
-                            start, end, room.getPrice(), deposit, ctx.getString(R.string.cd_default_terms),
+                            start, end, room.getPrice(), deposit, terms,
                             new AdminViewModel.ActionCallback() {
                                 @Override
                                 public void onSuccess() {

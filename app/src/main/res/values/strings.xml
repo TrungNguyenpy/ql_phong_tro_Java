@@ -250,7 +250,10 @@
     <string name="cd_create">Tạo hợp đồng</string>
     <string name="cd_bad_dates">Ngày không hợp lệ hoặc ngày kết thúc không sau ngày bắt đầu!</string>
     <string name="cd_bad_deposit">Tiền cọc không hợp lệ!</string>
-    <string name="cd_default_terms">Thanh toán đầu tháng</string>
+    <!-- Phần 4B: mẫu Điều 9 dự phòng (chỉ thỏa thuận thương mại; chủ trọ có thể thay trong "Thông tin chủ trọ") -->
+    <string name="cd_default_terms">1. Bên B thanh toán tiền thuê và các khoản dịch vụ vào đầu tháng, hoặc trước ngày thanh toán đã ghi trong hợp đồng.\n2. Bên B không tự ý sửa chữa, cải tạo phòng khi chưa được Bên A đồng ý.\n3. Bên B giữ gìn vệ sinh chung và hạn chế gây ồn sau 22 giờ.\n4. Bên B báo cho Bên A trước khi cho người khác ở lại lâu dài.</string>
+    <string name="cd_terms">Thỏa thuận khác (Điều 9)</string>
+    <string name="ct_ll_default_terms">Mẫu Điều 9 mặc định cho hợp đồng mới (chỉ ghi thỏa thuận thương mại, người thuê cũng đọc được)</string>
     <string name="cd_done">Lập hợp đồng thành công cho %1$s!</string>
 
     <!-- Phần 3A: chi tiết phòng -->
