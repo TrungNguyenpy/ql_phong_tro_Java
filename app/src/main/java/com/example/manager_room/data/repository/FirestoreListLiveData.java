@@ -1,12 +1,13 @@
 package com.example.manager_room.data.repository;
 
+import android.util.Log;
+
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
-
-import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +19,7 @@ public class FirestoreListLiveData<T> extends LiveData<List<T>> {
     private final Query query;
     private final Function<DocumentSnapshot, T> mapper;
     private final Comparator<T> comparator;
+    private final MutableLiveData<LoadState> state = new MutableLiveData<>(LoadState.loading());
     private ListenerRegistration registration;
 
     public FirestoreListLiveData(Query query, Function<DocumentSnapshot, T> mapper, Comparator<T> comparator) {
@@ -26,11 +28,32 @@ public class FirestoreListLiveData<T> extends LiveData<List<T>> {
         this.comparator = comparator;
     }
 
+    // Trạng thái tải (đang tải / đã tải / lỗi) để giao diện hiển thị
+    public LiveData<LoadState> getState() { return state; }
+
+    // Nghe lại từ đầu (nút "Thử lại")
+    public void retry() {
+        if (!hasActiveObservers()) return;
+        stopListening();
+        state.setValue(LoadState.loading());
+        startListening();
+    }
+
     @Override
     protected void onActive() {
+        startListening();
+    }
+
+    @Override
+    protected void onInactive() {
+        stopListening();
+    }
+
+    private void startListening() {
         registration = query.addSnapshotListener((snap, e) -> {
             if (e != null) {
                 Log.w("Firestore", "Lỗi lắng nghe danh sách: " + e.getMessage());
+                state.setValue(LoadState.error(e));
                 return;
             }
             if (snap == null) return;
@@ -41,11 +64,11 @@ public class FirestoreListLiveData<T> extends LiveData<List<T>> {
             }
             if (comparator != null) Collections.sort(list, comparator);
             setValue(list);
+            state.setValue(LoadState.loaded());
         });
     }
 
-    @Override
-    protected void onInactive() {
+    private void stopListening() {
         if (registration != null) {
             registration.remove();
             registration = null;

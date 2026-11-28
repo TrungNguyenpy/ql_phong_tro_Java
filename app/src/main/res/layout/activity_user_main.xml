@@ -6,14 +6,21 @@
     android:background="@color/bg_light"
     android:orientation="vertical">
 
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/nav_host_fragment_user"
-        android:name="androidx.navigation.fragment.NavHostFragment"
+    <com.example.manager_room.ui.common.MaxWidthFrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_gravity="center_horizontal"
         android:layout_weight="1"
-        app:defaultNavHost="true"
-        app:navGraph="@navigation/nav_graph_user" />
+        app:contentMaxWidth="@dimen/content_max_width">
+
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/nav_host_fragment_user"
+            android:name="androidx.navigation.fragment.NavHostFragment"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:defaultNavHost="true"
+            app:navGraph="@navigation/nav_graph_user" />
+    </com.example.manager_room.ui.common.MaxWidthFrameLayout>
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottom_navigation_user"

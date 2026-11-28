@@ -7,6 +7,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -50,10 +51,10 @@ public class UserHomeFragment extends Fragment {
                         binding.tvInvoiceTotal.setText("Tổng tiền: " + formatter.format(invoice.getTotalAmount()));
                         if (invoice.isPaid()) {
                             binding.tvInvoiceStatus.setText("Trạng thái: Đã thanh toán");
-                            binding.tvInvoiceStatus.setTextColor(0xFF388E3C); // Màu xanh lá
+                            binding.tvInvoiceStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.status_green));
                         } else {
                             binding.tvInvoiceStatus.setText("Trạng thái: Chưa thanh toán");
-                            binding.tvInvoiceStatus.setTextColor(0xFFD32F2F); // Màu đỏ
+                            binding.tvInvoiceStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.status_red));
                         }
                     }
                 });
@@ -64,7 +65,7 @@ public class UserHomeFragment extends Fragment {
                 binding.tvInvoiceMonth.setText("Tháng: --/----");
                 binding.tvInvoiceTotal.setText("Tổng tiền: --");
                 binding.tvInvoiceStatus.setText(R.string.user_no_contract_hint);
-                binding.tvInvoiceStatus.setTextColor(0xFF757575);
+                binding.tvInvoiceStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
             }
         });
     }

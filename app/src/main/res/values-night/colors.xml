@@ -20,6 +20,9 @@
     <color name="status_red">#E57373</color>
     <color name="status_red_bg">#3E1B1B</color>
 
+    <color name="status_warning">#FFB74D</color>
+    <color name="status_warning_bg">#3E2911</color>
+    <color name="on_status_red">#111318</color>
     <color name="stat_orange">#FFB74D</color>
     <color name="stat_orange_bg">#3E2911</color>
 

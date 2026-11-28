@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.RentalRoom;
+import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.FragmentAdminRoomListBinding;
 import com.example.manager_room.databinding.ItemFormFieldBinding;
@@ -50,6 +51,7 @@ public class AdminRoomListFragment extends Fragment {
     private List<RentalRoom> allRooms = new ArrayList<>();
     private String query = "";
     private int tabIndex = 0;
+    private boolean roomsLoaded = false;
 
     @Nullable
     @Override
@@ -76,11 +78,23 @@ public class AdminRoomListFragment extends Fragment {
         adapter.setOnRoomLongClickListener(room ->
                 RoomDialogs.showEdit(this, room, allRooms, adminViewModel));
 
-        binding.rvAdminRooms.setLayoutManager(new GridLayoutManager(requireContext(), 2));
+        binding.rvAdminRooms.setLayoutManager(new GridLayoutManager(requireContext(),
+                getResources().getInteger(R.integer.room_grid_span)));
+        binding.stateRooms.setContentView(binding.rvAdminRooms);
         binding.rvAdminRooms.setAdapter(adapter);
+
+        adminViewModel.getRoomsState().observe(getViewLifecycleOwner(), st -> {
+            if (binding == null || roomsLoaded || st == null) return;
+            if (st.status == LoadState.Status.LOADING) {
+                binding.stateRooms.showLoading();
+            } else if (st.status == LoadState.Status.ERROR) {
+                binding.stateRooms.showError(st, adminViewModel::retryRooms);
+            }
+        });
 
         adminViewModel.getAllRooms().observe(getViewLifecycleOwner(), rooms -> {
             if (rooms != null) {
+                roomsLoaded = true;
                 allRooms = rooms;
                 applyFilter();
             }
@@ -131,6 +145,15 @@ public class AdminRoomListFragment extends Fragment {
             if (okTab && okQuery) result.add(r);
         }
         adapter.submitList(result);
+
+        if (!roomsLoaded) return;
+        if (!result.isEmpty()) {
+            binding.stateRooms.showContent();
+        } else if (allRooms.isEmpty()) {
+            binding.stateRooms.showEmpty(R.string.rooms_empty_title, R.string.rooms_empty_msg, R.drawable.ic_door_open);
+        } else {
+            binding.stateRooms.showEmpty(R.string.rooms_search_empty_title, R.string.rooms_search_empty_msg, R.drawable.ic_search);
+        }
     }
 
     // ---------- Hợp đồng cho phòng trống ----------

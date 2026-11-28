@@ -14,6 +14,7 @@ import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.data.repository.FirestoreDocLiveData;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
+import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.EmailAuthProvider;
@@ -30,7 +31,7 @@ public class UserViewModel extends AndroidViewModel {
 
     private final LiveData<UserProfile> currentUser;
     private final LiveData<Contract> activeContract;
-    private final LiveData<List<Invoice>> myInvoices;
+    private final FirestoreListLiveData<Invoice> myInvoices;
 
     public interface UpdateCallback {
         void onSuccess();
@@ -66,6 +67,10 @@ public class UserViewModel extends AndroidViewModel {
 
     public LiveData<List<Invoice>> getMyInvoices() { return myInvoices; }
 
+    public LiveData<LoadState> getMyInvoicesState() { return myInvoices.getState(); }
+
+    public void retryMyInvoices() { myInvoices.retry(); }
+
     public LiveData<RentalRoom> getRoomById(String roomId) {
         return new FirestoreDocLiveData<RentalRoom>(db.collection("rooms").document(roomId),
                 d -> d.toObject(RentalRoom.class));
@@ -78,7 +83,7 @@ public class UserViewModel extends AndroidViewModel {
         });
     }
 
-    public LiveData<List<MeterReading>> getMeterReadingsByRoom(String roomId) {
+    public FirestoreListLiveData<MeterReading> getMeterReadingsByRoom(String roomId) {
         return new FirestoreListLiveData<MeterReading>(
                 db.collection("meterReadings").whereEqualTo("roomId", roomId).whereEqualTo("tenantId", uid),
                 d -> d.toObject(MeterReading.class), Sorters.READINGS_NEWEST_FIRST);

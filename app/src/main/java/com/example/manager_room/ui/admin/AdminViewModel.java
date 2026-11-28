@@ -14,6 +14,7 @@ import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.data.repository.ContractRepository;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
+import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
@@ -37,7 +38,7 @@ import java.util.Map;
 
 public class AdminViewModel extends AndroidViewModel {
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
-    private final LiveData<List<RentalRoom>> rooms;
+    private final FirestoreListLiveData<RentalRoom> rooms;
     private final LiveData<List<Invoice>> invoices;
     private final LiveData<List<UserProfile>> tenants;
     private final LiveData<List<Contract>> activeContracts;
@@ -72,6 +73,10 @@ public class AdminViewModel extends AndroidViewModel {
 
     // ---------- Truy vấn LiveData ----------
     public LiveData<List<RentalRoom>> getAllRooms() { return rooms; }
+
+    public LiveData<LoadState> getRoomsState() { return rooms.getState(); }
+
+    public void retryRooms() { rooms.retry(); }
 
     public LiveData<List<Invoice>> getAllInvoices() { return invoices; }
 

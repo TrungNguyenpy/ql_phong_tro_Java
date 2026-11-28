@@ -10,34 +10,41 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="20dp"
-        android:paddingTop="20dp"
-        android:paddingBottom="12dp">
+        android:paddingHorizontal="@dimen/screen_padding"
+        android:paddingTop="@dimen/space_l"
+        android:paddingBottom="@dimen/space_s">
 
         <TextView
+            style="@style/TextAppearance.App.Headline"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Danh sách Hóa đơn"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:text="@string/invoices_title" />
 
         <TextView
+            style="@style/TextAppearance.App.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="Theo dõi lịch sử thanh toán tiền phòng hàng tháng"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:layout_marginTop="@dimen/space_xs"
+            android:text="@string/invoices_subtitle" />
     </LinearLayout>
 
-    <!-- Invoice RecyclerView -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvInvoices"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:paddingHorizontal="16dp"
-        android:paddingBottom="20dp" />
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
+        <!-- Invoice RecyclerView -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvInvoices"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingHorizontal="@dimen/screen_padding"
+            android:paddingBottom="@dimen/space_l" />
+
+        <com.example.manager_room.ui.common.StateView
+            android:id="@+id/stateInvoices"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
 </LinearLayout>

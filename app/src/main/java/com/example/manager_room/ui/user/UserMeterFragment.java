@@ -18,6 +18,8 @@ import com.example.manager_room.R;
 import com.github.mikephil.charting.formatter.ValueFormatter;
 
 import com.example.manager_room.data.entity.MeterReading;
+import com.example.manager_room.data.repository.FirestoreListLiveData;
+import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentUserMeterBinding;
 import com.github.mikephil.charting.charts.BarChart;
 import com.github.mikephil.charting.components.XAxis;
@@ -53,10 +55,32 @@ public class UserMeterFragment extends Fragment {
         binding.rvMeterHistory.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvMeterHistory.setAdapter(adapter);
 
+        binding.stateMeter.setContentView(binding.llMeterContent);
+        binding.stateMeter.showLoading();
+
         userViewModel.getActiveContract().observe(getViewLifecycleOwner(), contract -> {
             if (contract != null) {
-                userViewModel.getMeterReadingsByRoom(contract.getRoomId()).observe(getViewLifecycleOwner(), readings -> {
-                    if (readings != null && !readings.isEmpty()) {
+                final FirestoreListLiveData<MeterReading> data =
+                        userViewModel.getMeterReadingsByRoom(contract.getRoomId());
+                final boolean[] hasData = {false};
+
+                data.getState().observe(getViewLifecycleOwner(), st -> {
+                    if (binding == null || hasData[0] || st == null) return;
+                    if (st.status == LoadState.Status.LOADING) {
+                        binding.stateMeter.showLoading();
+                    } else if (st.status == LoadState.Status.ERROR) {
+                        binding.stateMeter.showError(st, data::retry);
+                    }
+                });
+
+                data.observe(getViewLifecycleOwner(), readings -> {
+                    if (binding == null || readings == null) return;
+                    hasData[0] = true;
+                    if (readings.isEmpty()) {
+                        binding.stateMeter.showEmpty(R.string.meter_empty_title,
+                                R.string.meter_empty_msg, R.drawable.ic_bolt);
+                    } else {
+                        binding.stateMeter.showContent();
                         // 1. Update Card Tóm tắt tháng mới nhất (Thực tế)
                         updateLatestSummaryCard(readings.get(0));
 
@@ -71,8 +95,8 @@ public class UserMeterFragment extends Fragment {
                 // Không có hợp đồng ACTIVE (chưa thuê hoặc đã trả phòng)
                 adapter.setList(new ArrayList<>());
                 binding.barChartMeter.clear();
-                binding.tvElectricValue.setText("--");
-                binding.tvWaterValue.setText("--");
+                binding.stateMeter.showEmpty(R.string.user_no_contract_title,
+                        R.string.user_no_contract_hint, R.drawable.ic_contract);
             }
         });
     }

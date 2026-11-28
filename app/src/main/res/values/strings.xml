@@ -23,4 +23,49 @@
     <string name="move_out_no_contract">Phòng này không có hợp đồng đang hiệu lực!</string>
     <string name="user_no_contract_room">Phòng: Chưa có hợp đồng thuê</string>
     <string name="user_no_contract_hint">Bạn hiện chưa có hợp đồng đang hiệu lực.</string>
+
+    <!-- Trạng thái dùng chung -->
+    <string name="state_loading">Đang tải…</string>
+    <string name="state_retry">Thử lại</string>
+    <string name="state_error_title">Không tải được dữ liệu</string>
+    <string name="state_error_network">Không có kết nối mạng hoặc máy chủ không phản hồi. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="state_error_permission">Bạn không có quyền xem dữ liệu này.</string>
+    <string name="state_error_generic">Đã xảy ra lỗi. Vui lòng thử lại.</string>
+
+    <!-- Danh sách phòng -->
+    <string name="tab_all">Tất cả</string>
+    <string name="tab_rented">Đang thuê</string>
+    <string name="tab_available">Trống</string>
+    <string name="rooms_search_hint">Tìm kiếm số phòng...</string>
+    <string name="rooms_add_cd">Thêm phòng</string>
+    <string name="rooms_empty_title">Chưa có phòng nào</string>
+    <string name="rooms_empty_msg">Bấm nút + để thêm phòng đầu tiên.</string>
+    <string name="rooms_search_empty_title">Không tìm thấy phòng</string>
+    <string name="rooms_search_empty_msg">Thử đổi từ khóa tìm kiếm hoặc bộ lọc.</string>
+
+    <!-- Hóa đơn và điện nước của người thuê -->
+    <string name="invoices_title">Danh sách Hóa đơn</string>
+    <string name="invoices_subtitle">Theo dõi lịch sử thanh toán tiền phòng hàng tháng</string>
+    <string name="invoices_empty_title">Chưa có hóa đơn</string>
+    <string name="invoices_empty_msg">Hóa đơn sẽ xuất hiện khi chủ trọ tạo hóa đơn cho bạn.</string>
+    <string name="meter_user_title">Lịch sử Điện &amp; Nước</string>
+    <string name="meter_user_subtitle">Thống kê chỉ số tiêu thụ theo các kỳ thanh toán</string>
+    <string name="meter_chart_title">BIỂU ĐỒ TIÊU THỤ HÀNG THÁNG</string>
+    <string name="meter_history_title">LỊCH SỬ TIÊU THỤ CHI TIẾT</string>
+    <string name="meter_empty_title">Chưa có chỉ số điện nước</string>
+    <string name="meter_empty_msg">Chỉ số sẽ hiện sau khi chủ trọ ghi điện nước cho phòng của bạn.</string>
+    <string name="user_no_contract_title">Chưa có hợp đồng thuê</string>
+
+    <!-- Đăng nhập -->
+    <string name="login_welcome">Chào mừng trở lại!</string>
+    <string name="login_subtitle">Đăng nhập để quản lý khu trọ của bạn</string>
+    <string name="label_email">Email</string>
+    <string name="login_email_hint">Nhập email</string>
+    <string name="label_password">Mật khẩu</string>
+    <string name="login_password_hint">Nhập mật khẩu</string>
+    <string name="login_remember">Ghi nhớ</string>
+    <string name="login_forgot">Quên mật khẩu?</string>
+    <string name="login_button">Đăng nhập</string>
+    <string name="login_no_account">"Chưa có tài khoản? "</string>
+    <string name="login_register_now">Đăng ký ngay</string>
 </resources>

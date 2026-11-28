@@ -11,24 +11,33 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="@dimen/screen_padding">
 
         <!-- Header -->
         <TextView
+            style="@style/TextAppearance.App.Headline"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Lịch sử Điện &amp; Nước"
-            android:textColor="@color/text_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:text="@string/meter_user_title" />
 
         <TextView
+            style="@style/TextAppearance.App.Label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="Thống kê chỉ số tiêu thụ theo các kỳ thanh toán"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
+            android:layout_marginTop="@dimen/space_xs"
+            android:text="@string/meter_user_subtitle" />
+
+        <com.example.manager_room.ui.common.StateView
+            android:id="@+id/stateMeter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="240dp" />
+
+        <LinearLayout
+            android:id="@+id/llMeterContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
         <!-- 1. Top Metric Cards Row (Điện & Nước) -->
         <LinearLayout
@@ -137,7 +146,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
                     android:letterSpacing="0.06"
-                    android:text="BIỂU ĐỒ TIÊU THỤ HÀNG THÁNG"
+                    android:text="@string/meter_chart_title"
                     android:textColor="@color/primary_slate_blue"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -156,7 +165,7 @@
             android:layout_marginTop="24dp"
             android:layout_marginBottom="12dp"
             android:letterSpacing="0.06"
-            android:text="LỊCH SỬ TIÊU THỤ CHI TIẾT"
+            android:text="@string/meter_history_title"
             android:textColor="@color/text_secondary"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -177,5 +186,6 @@
                 android:nestedScrollingEnabled="false" />
         </com.google.android.material.card.MaterialCardView>
 
+        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

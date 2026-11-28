@@ -11,7 +11,9 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
+import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentUserInvoiceListBinding;
 import com.example.manager_room.util.PdfExporter;
 
@@ -19,6 +21,7 @@ public class UserInvoiceListFragment extends Fragment {
     private FragmentUserInvoiceListBinding binding;
     private UserViewModel userViewModel;
     private InvoiceAdapter adapter;
+    private boolean loaded = false;
 
     @Nullable
     @Override
@@ -54,8 +57,27 @@ public class UserInvoiceListFragment extends Fragment {
         binding.rvInvoices.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvInvoices.setAdapter(adapter);
 
+        binding.stateInvoices.setContentView(binding.rvInvoices);
+
+        userViewModel.getMyInvoicesState().observe(getViewLifecycleOwner(), st -> {
+            if (binding == null || loaded || st == null) return;
+            if (st.status == LoadState.Status.LOADING) {
+                binding.stateInvoices.showLoading();
+            } else if (st.status == LoadState.Status.ERROR) {
+                binding.stateInvoices.showError(st, userViewModel::retryMyInvoices);
+            }
+        });
+
         userViewModel.getMyInvoices().observe(getViewLifecycleOwner(), invoices -> {
-            if (invoices != null) adapter.submitList(invoices);
+            if (binding == null || invoices == null) return;
+            loaded = true;
+            adapter.submitList(invoices);
+            if (invoices.isEmpty()) {
+                binding.stateInvoices.showEmpty(R.string.invoices_empty_title,
+                        R.string.invoices_empty_msg, R.drawable.ic_receipt);
+            } else {
+                binding.stateInvoices.showContent();
+            }
         });
     }
 
