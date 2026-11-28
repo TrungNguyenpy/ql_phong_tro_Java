@@ -23,7 +23,7 @@ import androidx.lifecycle.ViewModelProvider;
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.RentalRoom;
-import com.example.manager_room.data.entity.TenantWithUser;
+import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.FragmentAdminRoomDetailBinding;
 import com.example.manager_room.ui.contract.ContractActivity;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -39,7 +39,7 @@ public class AdminRoomDetailFragment extends Fragment {
 
     private FragmentAdminRoomDetailBinding binding;
     private AdminViewModel adminViewModel;
-    private long roomId = -1;
+    private String roomId = "";
     private Contract currentContract;
     private List<RentalRoom> roomsCache = new ArrayList<>();
     private RentalRoom currentRoom;
@@ -48,7 +48,7 @@ public class AdminRoomDetailFragment extends Fragment {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (getArguments() != null) {
-            roomId = getArguments().getLong("roomId", -1);
+            roomId = getArguments().getString("roomId", "");
         }
     }
 
@@ -70,7 +70,7 @@ public class AdminRoomDetailFragment extends Fragment {
             if (rooms == null) return;
             roomsCache = rooms;
             for (RentalRoom r : rooms) {
-                if (r.getId() == roomId) {
+                if (roomId.equals(r.getId())) {
                     currentRoom = r;
                     bindRoom(r);
                     break;
@@ -149,35 +149,24 @@ public class AdminRoomDetailFragment extends Fragment {
     private void loadTenant() {
         adminViewModel.getTenantDetailsByRoom(roomId, new AdminViewModel.TenantDetailsCallback() {
             @Override
-            public void onLoaded(TenantWithUser tenantWithUser, Contract contract) {
-                if (!isAdded() || getActivity() == null) return;
-                getActivity().runOnUiThread(() -> {
-                    if (binding == null) return;
-                    currentContract = contract;
-
-                    String name = (tenantWithUser != null && tenantWithUser.user != null) ? tenantWithUser.user.getFullName() : null;
-                    String phone = (tenantWithUser != null && tenantWithUser.user != null) ? tenantWithUser.user.getPhone() : null;
-
-                    binding.tvTenantName.setText(name != null ? name : "Chưa cập nhật");
-                    binding.tvTenantPhone.setText("SĐT: " + (phone != null ? phone : "Chưa cập nhật"));
-                    binding.tvAvatar.setText(name != null && !name.isEmpty() ? name.substring(0, 1).toUpperCase() : "?");
-
-                    if (contract != null) {
-                        binding.tvDetailSince.setText("Kể từ ngày " + formatDate(contract.getStartDate()));
-                        binding.tvContractSub.setText(remainingText(contract.getEndDate()));
-                    }
-                });
+            public void onLoaded(UserProfile tenant, Contract contract) {
+                if (!isAdded() || binding == null) return;
+                currentContract = contract;
+                String name = tenant.getFullName();
+                String phone = tenant.getPhone();
+                binding.tvTenantName.setText(name.isEmpty() ? "Chưa cập nhật" : name);
+                binding.tvTenantPhone.setText("SĐT: " + (phone.isEmpty() ? "Chưa cập nhật" : phone));
+                binding.tvAvatar.setText(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase());
+                binding.tvDetailSince.setText("Kể từ ngày " + formatDate(contract.getStartDate()));
+                binding.tvContractSub.setText(remainingText(contract.getEndDate()));
             }
 
             @Override
             public void onError(String error) {
-                if (!isAdded() || getActivity() == null) return;
-                getActivity().runOnUiThread(() -> {
-                    if (binding == null) return;
-                    binding.tvTenantName.setText("Chưa có người thuê");
-                    binding.tvTenantPhone.setText("");
-                    binding.tvDetailSince.setText(error);
-                });
+                if (!isAdded() || binding == null) return;
+                binding.tvTenantName.setText("Chưa có người thuê");
+                binding.tvTenantPhone.setText("");
+                binding.tvDetailSince.setText(error);
             }
         });
     }

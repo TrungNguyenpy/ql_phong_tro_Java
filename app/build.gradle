@@ -1,5 +1,7 @@
 plugins {
     id 'com.android.application'
+    id("com.google.gms.google-services")
+
 }
 
 android {
@@ -42,8 +44,8 @@ dependencies {
     implementation 'androidx.navigation:navigation-fragment:2.7.7'
     implementation 'androidx.navigation:navigation-ui:2.7.7'
 
-    implementation 'androidx.room:room-runtime:2.6.1'
-    annotationProcessor 'androidx.room:room-compiler:2.6.1'
+
+
 
     implementation 'androidx.work:work-runtime:2.9.0'
 
@@ -58,4 +60,12 @@ dependencies {
     testImplementation 'org.mockito:mockito-core:5.10.0'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
+
+    // Import Firebase BoM (giúp tự động quản lý phiên bản SDK)
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+
+    // Thêm các thư viện Firebase bạn muốn dùng (không cần điền version):
+    implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
 }

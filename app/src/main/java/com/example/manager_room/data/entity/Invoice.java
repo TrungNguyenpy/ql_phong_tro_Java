@@ -1,24 +1,16 @@
 package com.example.manager_room.data.entity;
 
+import com.google.firebase.firestore.DocumentId;
 
-import androidx.room.Entity;
-import androidx.room.ForeignKey;
-import androidx.room.Index;
-import androidx.room.PrimaryKey;
-
-@Entity(
-        tableName = "invoices",
-        foreignKeys = {
-                @ForeignKey(entity = Contract.class, parentColumns = "id", childColumns = "contractId", onDelete = ForeignKey.CASCADE),
-                @ForeignKey(entity = MeterReading.class, parentColumns = "id", childColumns = "meterReadingId", onDelete = ForeignKey.CASCADE)
-        },
-        indices = {@Index("contractId"), @Index("meterReadingId")}
-)
 public class Invoice {
-    @PrimaryKey(autoGenerate = true)
-    private long id;
-    private long contractId;
-    private long meterReadingId;
+    @DocumentId
+    private String id;
+    private String contractId;
+    private String roomId;
+    private String roomNumber;     // bản sao để hiển thị nhanh
+    private String tenantId;
+    private String tenantName;
+    private String meterReadingId;
     private int month;
     private int year;
     private double roomAmount;
@@ -26,56 +18,41 @@ public class Invoice {
     private double waterAmount;
     private double serviceAmount;
     private double totalAmount;
-    private boolean isPaid; // true: Đã thanh toán, false: Chưa thanh toán
+    private boolean paid;          // true: đã thanh toán (trường Firestore tên "paid")
     private String createdDate;
 
-    public Invoice(long contractId, long meterReadingId, int month, int year, double roomAmount, double electricityAmount, double waterAmount, double serviceAmount, double totalAmount, boolean isPaid, String createdDate) {
-        this.contractId = contractId;
-        this.meterReadingId = meterReadingId;
-        this.month = month;
-        this.year = year;
-        this.roomAmount = roomAmount;
-        this.electricityAmount = electricityAmount;
-        this.waterAmount = waterAmount;
-        this.serviceAmount = serviceAmount;
-        this.totalAmount = totalAmount;
-        this.isPaid = isPaid;
-        this.createdDate = createdDate;
-    }
+    public Invoice() { }
 
-    public long getId() { return id; }
-    public void setId(long id) { this.id = id; }
-
-    public long getContractId() { return contractId; }
-    public void setContractId(long contractId) { this.contractId = contractId; }
-
-    public long getMeterReadingId() { return meterReadingId; }
-    public void setMeterReadingId(long meterReadingId) { this.meterReadingId = meterReadingId; }
-
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public String getContractId() { return contractId; }
+    public void setContractId(String v) { this.contractId = v; }
+    public String getRoomId() { return roomId; }
+    public void setRoomId(String v) { this.roomId = v; }
+    public String getRoomNumber() { return roomNumber; }
+    public void setRoomNumber(String v) { this.roomNumber = v; }
+    public String getTenantId() { return tenantId; }
+    public void setTenantId(String v) { this.tenantId = v; }
+    public String getTenantName() { return tenantName; }
+    public void setTenantName(String v) { this.tenantName = v; }
+    public String getMeterReadingId() { return meterReadingId; }
+    public void setMeterReadingId(String v) { this.meterReadingId = v; }
     public int getMonth() { return month; }
-    public void setMonth(int month) { this.month = month; }
-
+    public void setMonth(int v) { this.month = v; }
     public int getYear() { return year; }
-    public void setYear(int year) { this.year = year; }
-
+    public void setYear(int v) { this.year = v; }
     public double getRoomAmount() { return roomAmount; }
-    public void setRoomAmount(double roomAmount) { this.roomAmount = roomAmount; }
-
+    public void setRoomAmount(double v) { this.roomAmount = v; }
     public double getElectricityAmount() { return electricityAmount; }
-    public void setElectricityAmount(double electricityAmount) { this.electricityAmount = electricityAmount; }
-
+    public void setElectricityAmount(double v) { this.electricityAmount = v; }
     public double getWaterAmount() { return waterAmount; }
-    public void setWaterAmount(double waterAmount) { this.waterAmount = waterAmount; }
-
+    public void setWaterAmount(double v) { this.waterAmount = v; }
     public double getServiceAmount() { return serviceAmount; }
-    public void setServiceAmount(double serviceAmount) { this.serviceAmount = serviceAmount; }
-
+    public void setServiceAmount(double v) { this.serviceAmount = v; }
     public double getTotalAmount() { return totalAmount; }
-    public void setTotalAmount(double totalAmount) { this.totalAmount = totalAmount; }
-
-    public boolean isPaid() { return isPaid; }
-    public void setPaid(boolean paid) { isPaid = paid; }
-
+    public void setTotalAmount(double v) { this.totalAmount = v; }
+    public boolean isPaid() { return paid; }
+    public void setPaid(boolean paid) { this.paid = paid; }
     public String getCreatedDate() { return createdDate; }
-    public void setCreatedDate(String createdDate) { this.createdDate = createdDate; }
+    public void setCreatedDate(String v) { this.createdDate = v; }
 }

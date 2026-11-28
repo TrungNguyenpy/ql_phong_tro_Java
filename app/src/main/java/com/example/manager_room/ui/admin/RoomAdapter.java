@@ -42,7 +42,7 @@ public class RoomAdapter extends ListAdapter<RentalRoom, RoomAdapter.RoomViewHol
     private static final DiffUtil.ItemCallback<RentalRoom> DIFF_CALLBACK = new DiffUtil.ItemCallback<RentalRoom>() {
         @Override
         public boolean areItemsTheSame(@NonNull RentalRoom oldItem, @NonNull RentalRoom newItem) {
-            return oldItem.getId() == newItem.getId();
+            return oldItem.getId() != null && oldItem.getId().equals(newItem.getId());
         }
 
         @Override

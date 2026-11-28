@@ -35,34 +35,27 @@ public class UserInvoiceListFragment extends Fragment {
         adapter = new InvoiceAdapter(new InvoiceAdapter.OnInvoiceClickListener() {
             @Override
             public void onExportPdf(Invoice invoice) {
-                userViewModel.getCurrentTenant().observe(getViewLifecycleOwner(), tenant -> {
-                    String tenantName = "Khách thuê";
-                    PdfExporter.exportInvoiceToPdf(requireContext(), invoice, "Phòng thuê", tenantName);
-                });
+                PdfExporter.exportInvoiceToPdf(requireContext(), invoice,
+                        invoice.getRoomNumber() != null ? invoice.getRoomNumber() : "Phòng thuê",
+                        invoice.getTenantName() != null ? invoice.getTenantName() : "Khách thuê");
             }
 
             @Override
             public void onMarkPaid(Invoice invoice) {
-                // User không có quyền đổi trạng thái thanh toán
+                // Người thuê không có quyền đổi trạng thái thanh toán
             }
 
             @Override
             public void onDeleteInvoice(Invoice invoice) {
-                // User không có quyền xóa hóa đơn
+                // Người thuê không có quyền xóa hóa đơn
             }
         }, false);
 
         binding.rvInvoices.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvInvoices.setAdapter(adapter);
 
-        userViewModel.getActiveContract().observe(getViewLifecycleOwner(), contract -> {
-            if (contract != null) {
-                userViewModel.getInvoicesByContractWithRoom(contract.getId()).observe(getViewLifecycleOwner(), invoices -> {
-                    if (invoices != null) {
-                        adapter.submitList(invoices);
-                    }
-                });
-            }
+        userViewModel.getMyInvoices().observe(getViewLifecycleOwner(), invoices -> {
+            if (invoices != null) adapter.submitList(invoices);
         });
     }
 

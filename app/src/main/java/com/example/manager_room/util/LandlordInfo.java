@@ -1,24 +1,52 @@
 package com.example.manager_room.util;
 
-import android.content.Context;
-import android.content.SharedPreferences;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.SetOptions;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class LandlordInfo {
     public static final String NAME = "name", CCCD = "cccd", PHONE = "phone",
             ADDRESS = "address", PROPERTY = "property",
             PAY_DAY = "pay_day", ELEC = "elec_rate", WATER = "water_rate";
 
-    private final SharedPreferences pref;
+    public interface SaveCallback {
+        void onSuccess();
+        void onError(String message);
+    }
 
-    public LandlordInfo(Context context) {
-        pref = context.getSharedPreferences("LandlordInfo", Context.MODE_PRIVATE);
+    private final Map<String, String> values = new HashMap<>();
+
+    private static DocumentReference ref() {
+        return FirebaseFirestore.getInstance().collection("settings").document("landlord");
     }
 
     public String get(String key) {
-        return pref.getString(key, "");
+        String v = values.get(key);
+        return v == null ? "" : v;
     }
 
-    public void put(String key, String value) {
-        pref.edit().putString(key, value).apply();
+    // Tải dữ liệu rồi gọi onDone (cả khi lỗi hoặc chưa có dữ liệu)
+    public void load(Runnable onDone) {
+        ref().get().addOnSuccessListener(doc -> {
+            values.clear();
+            if (doc.exists() && doc.getData() != null) {
+                for (Map.Entry<String, Object> e : doc.getData().entrySet()) {
+                    values.put(e.getKey(), e.getValue() == null ? "" : String.valueOf(e.getValue()));
+                }
+            }
+            if (onDone != null) onDone.run();
+        }).addOnFailureListener(e -> {
+            if (onDone != null) onDone.run();
+        });
+    }
+
+    public void save(Map<String, String> newValues, SaveCallback cb) {
+        ref().set(newValues, SetOptions.merge()).addOnSuccessListener(v -> {
+            values.putAll(newValues);
+            cb.onSuccess();
+        }).addOnFailureListener(e -> cb.onError(e.getMessage() != null ? e.getMessage() : "Lỗi lưu dữ liệu!"));
     }
 }

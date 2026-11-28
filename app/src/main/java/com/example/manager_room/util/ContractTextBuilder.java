@@ -5,10 +5,10 @@ import android.text.TextUtils;
 
 import androidx.core.text.HtmlCompat;
 
+import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.data.entity.Contract;
+
 import com.example.manager_room.data.entity.RentalRoom;
-import com.example.manager_room.data.entity.Tenant;
-import com.example.manager_room.data.entity.User;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -23,8 +23,7 @@ public class ContractTextBuilder {
     public static class Data {
         public Contract contract;
         public RentalRoom room;
-        public User tenantUser;
-        public Tenant tenant;
+        public UserProfile tenantUser;
         public LandlordInfo landlord;
     }
 
@@ -41,7 +40,7 @@ public class ContractTextBuilder {
         h.append("<div align='center'><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br>")
                 .append("<b>Độc lập – Tự do – Hạnh phúc</b><br>—————<br><br>")
                 .append("<b>HỢP ĐỒNG THUÊ NHÀ Ở (PHÒNG TRỌ)</b><br>")
-                .append("Số: HĐ-").append(c.getId()).append("/").append(year(c.getStartDate()))
+                .append("Số: HĐ-").append(shortId(c.getId())).append("/").append(year(c.getStartDate()))
                 .append("</div><br>");
         h.append("Căn cứ Bộ luật Dân sự năm 2015;<br>Căn cứ Luật Nhà ở năm 2023;<br>")
                 .append("Căn cứ nhu cầu và khả năng của các bên.<br><br>");
@@ -56,8 +55,8 @@ public class ContractTextBuilder {
 
         h.append("<b>BÊN THUÊ (sau đây gọi là Bên B):</b><br>")
                 .append("Ông/Bà: <b>").append(tenantName).append("</b><br>")
-                .append("CCCD số: ").append(v(d.tenant != null ? d.tenant.getIdentityCard() : null)).append("<br>")
-                .append("Địa chỉ thường trú: ").append(v(d.tenant != null ? d.tenant.getAddress() : null)).append("<br>")
+                .append("CCCD số: ").append(v(d.tenantUser != null ? d.tenantUser.getIdentityCard() : null)).append("<br>")
+                .append("Địa chỉ thường trú: ").append(v(d.tenantUser != null ? d.tenantUser.getAddress() : null)).append("<br>")
                 .append("Điện thoại: ").append(v(d.tenantUser != null ? d.tenantUser.getPhone() : null)).append("<br><br>");
 
         h.append("Hai bên thống nhất ký kết hợp đồng thuê nhà ở với các điều khoản sau:<br><br>");
@@ -220,7 +219,10 @@ public class ContractTextBuilder {
         }
         return sb.toString().trim();
     }
-
+    private static String shortId(String id) {
+        if (id == null || id.isEmpty()) return "……";
+        return id.substring(0, Math.min(6, id.length())).toUpperCase(Locale.ROOT);
+    }
     private static String moneyToWords(long amount) {
         if (amount <= 0) return "Không đồng";
         String[] units = {"", "nghìn", "triệu", "tỷ"};

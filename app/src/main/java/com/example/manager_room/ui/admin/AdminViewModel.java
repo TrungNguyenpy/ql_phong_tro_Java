@@ -1,40 +1,45 @@
 package com.example.manager_room.ui.admin;
 
 import android.app.Application;
-import android.database.sqlite.SQLiteConstraintException;
 
 import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Transformations;
 
-import com.example.manager_room.data.dao.ContractDao;
-import com.example.manager_room.data.dao.InvoiceDao;
-import com.example.manager_room.data.dao.MeterReadingDao;
-import com.example.manager_room.data.dao.RoomDao;
-import com.example.manager_room.data.dao.TenantDao;
-import com.example.manager_room.data.database.AppDatabase;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
-import com.example.manager_room.data.entity.InvoiceWithContractAndRoom;
 import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.data.entity.RentalRoom;
-import com.example.manager_room.data.entity.TenantWithUser;
+import com.example.manager_room.data.model.UserProfile;
+import com.example.manager_room.data.repository.ContractRepository;
+import com.example.manager_room.data.repository.FirestoreListLiveData;
+import com.example.manager_room.data.repository.Sorters;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.WriteBatch;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Map;
 
 public class AdminViewModel extends AndroidViewModel {
-    private final RoomDao roomDao;
-    private final MeterReadingDao meterReadingDao;
-    private final InvoiceDao invoiceDao;
-    private final ContractDao contractDao;
-    private final TenantDao tenantDao;
-    private final ExecutorService executor;
+    private final FirebaseFirestore db = FirebaseFirestore.getInstance();
+    private final LiveData<List<RentalRoom>> rooms;
+    private final LiveData<List<Invoice>> invoices;
+    private final LiveData<List<UserProfile>> tenants;
 
     public interface ActionCallback {
         void onSuccess();
@@ -47,223 +52,319 @@ public class AdminViewModel extends AndroidViewModel {
     }
 
     public interface TenantDetailsCallback {
-        void onLoaded(TenantWithUser tenantWithUser, Contract contract);
+        void onLoaded(UserProfile tenant, Contract contract);
         void onError(String error);
     }
 
     public AdminViewModel(@NonNull Application application) {
         super(application);
-        AppDatabase db = AppDatabase.getInstance(application);
-        roomDao = db.roomDao();
-        meterReadingDao = db.meterReadingDao();
-        invoiceDao = db.invoiceDao();
-        contractDao = db.contractDao();
-        tenantDao = db.tenantDao();
-        executor = Executors.newFixedThreadPool(2);
+        rooms = new FirestoreListLiveData<RentalRoom>(db.collection("rooms"),
+                d -> d.toObject(RentalRoom.class), Sorters.ROOMS_BY_NUMBER);
+        invoices = new FirestoreListLiveData<Invoice>(db.collection("invoices"),
+                d -> d.toObject(Invoice.class), Sorters.INVOICES_NEWEST_FIRST);
+        tenants = new FirestoreListLiveData<UserProfile>(db.collection("users").whereEqualTo("role", "USER"),
+                UserProfile::fromDoc, (a, b) -> a.getFullName().compareToIgnoreCase(b.getFullName()));
     }
 
-    // LiveData Queries
-    public LiveData<List<InvoiceWithContractAndRoom>> getAllInvoicesWithRoom() {
-        return invoiceDao.getAllInvoicesWithRoom();
-    }
+    // ---------- Truy vấn LiveData ----------
+    public LiveData<List<RentalRoom>> getAllRooms() { return rooms; }
 
-    public LiveData<List<RentalRoom>> getAllRooms() {
-        return roomDao.getAllRooms();
-    }
+    public LiveData<List<Invoice>> getAllInvoices() { return invoices; }
+
+    public LiveData<List<UserProfile>> getAllTenants() { return tenants; }
 
     public LiveData<Integer> getRoomCountByStatus(String status) {
-        return roomDao.getRoomCountByStatus(status);
+        return Transformations.map(rooms, list -> {
+            int n = 0;
+            for (RentalRoom r : list) if (status.equals(r.getStatus())) n++;
+            return n;
+        });
     }
 
     public LiveData<List<Invoice>> getUnpaidInvoices() {
-        return invoiceDao.getUnpaidInvoices();
+        return Transformations.map(invoices, list -> {
+            List<Invoice> result = new ArrayList<>();
+            for (Invoice i : list) if (!i.isPaid()) result.add(i);
+            return result;
+        });
     }
 
-    public LiveData<List<Invoice>> getAllInvoices() {
-        return invoiceDao.getAllInvoices();
-    }
-
-    public LiveData<List<TenantWithUser>> getAllTenantsWithUsers() {
-        return tenantDao.getAllTenantsWithUsers();
-    }
-
-    // Quản lý Phòng
+    // ---------- Phòng ----------
     public void addRoom(String roomNumber, double price, double area, ActionCallback callback) {
-        executor.execute(() -> {
-            try {
-                RentalRoom room = new RentalRoom(roomNumber, price, area, "AVAILABLE", "");
-                roomDao.insert(room);
-                if (callback != null) callback.onSuccess();
-            } catch (Exception e) {
-                if (callback != null) callback.onError("Không thể thêm phòng (có thể trùng số phòng)!");
-            }
-        });
-    }
+        String number = roomNumber.trim();
+        DocumentReference lockRef = db.collection("roomNumbers").document(lockKey(number));
+        DocumentReference roomRef = db.collection("rooms").document();
 
-    public void updateRoom(long roomId, String roomNumber, double price, double area, ActionCallback callback) {
-        executor.execute(() -> {
-            try {
-                RentalRoom room = roomDao.getRoomByIdSync(roomId);
-                if (room == null) {
-                    if (callback != null) callback.onError("Không tìm thấy phòng!");
-                    return;
-                }
-                room.setRoomNumber(roomNumber);
-                room.setPrice(price);
-                room.setArea(area);
-                roomDao.update(room);
-                if (callback != null) callback.onSuccess();
-            } catch (SQLiteConstraintException e) {
-                if (callback != null) callback.onError("Số phòng đã tồn tại!");
-            } catch (Exception e) {
-                if (callback != null) callback.onError("Lỗi cập nhật phòng: " + e.getMessage());
-            }
-        });
-    }
-
-    // Quản lý Hợp đồng
-    public void createContract(long roomId, long tenantId, String startDate, String endDate, double rentalPrice, double deposit, String terms, ActionCallback callback) {
-        executor.execute(() -> {
-            Contract contract = new Contract(roomId, tenantId, startDate, endDate, rentalPrice, deposit, terms, "ACTIVE");
-            contractDao.insert(contract);
-
-            RentalRoom room = roomDao.getRoomByIdSync(roomId);
-            if (room != null) {
-                room.setStatus("RENTED");
-                roomDao.update(room);
-            }
-            if (callback != null) callback.onSuccess();
-        });
-    }
-
-    // 1. Quản lý Điện Nước (UPSERT - Cập nhật nếu đã tồn tại)
-    public void saveOrUpdateMeterReading(long roomId, int month, int year, int newElectricity, int newWater, SaveCallback callback) {
-        executor.execute(() -> {
-            try {
-                MeterReading existing = meterReadingDao.getReadingByRoomAndMonthSync(roomId, month, year);
-
-                if (existing != null) {
-                    existing.setNewElectricity(newElectricity);
-                    existing.setNewWater(newWater);
-                    meterReadingDao.update(existing);
-
-                    if (callback != null) {
-                        callback.onSuccess("Đã cập nhật chỉ số điện nước cho tháng " + month + "/" + year);
+        db.runTransaction(tx -> {
+                    if (tx.get(lockRef).exists()) {
+                        throw new FirebaseFirestoreException("Số phòng đã tồn tại!",
+                                FirebaseFirestoreException.Code.ALREADY_EXISTS);
                     }
-                } else {
-                    MeterReading latest = meterReadingDao.getLatestReadingByRoomIdSync(roomId);
-                    int oldElec = (latest != null) ? latest.getNewElectricity() : 0;
-                    int oldWater = (latest != null) ? latest.getNewWater() : 0;
+                    tx.set(lockRef, Collections.singletonMap("roomId", roomRef.getId()));
+                    tx.set(roomRef, new RentalRoom(number, price, area, "AVAILABLE", ""));
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
 
-                    MeterReading newReading = new MeterReading(roomId, month, year, oldElec, newElectricity, oldWater, newWater);
-                    meterReadingDao.insert(newReading);
+    public void updateRoom(String roomId, String roomNumber, double price, double area, ActionCallback callback) {
+        String number = roomNumber.trim();
+        DocumentReference roomRef = db.collection("rooms").document(roomId);
+        DocumentReference newLock = db.collection("roomNumbers").document(lockKey(number));
 
-                    if (callback != null) {
-                        callback.onSuccess("Đã lưu thành công chỉ số điện nước mới!");
+        db.runTransaction(tx -> {
+            DocumentSnapshot roomDoc = tx.get(roomRef);
+            if (!roomDoc.exists()) {
+                throw new FirebaseFirestoreException("Không tìm thấy phòng!",
+                        FirebaseFirestoreException.Code.NOT_FOUND);
+            }
+            String oldNumber = roomDoc.getString("roomNumber");
+            boolean changed = oldNumber == null || !lockKey(oldNumber).equals(lockKey(number));
+            if (changed) {
+                if (tx.get(newLock).exists()) {
+                    throw new FirebaseFirestoreException("Số phòng đã tồn tại!",
+                            FirebaseFirestoreException.Code.ALREADY_EXISTS);
+                }
+                if (oldNumber != null) {
+                    tx.delete(db.collection("roomNumbers").document(lockKey(oldNumber)));
+                }
+                tx.set(newLock, Collections.singletonMap("roomId", roomId));
+            }
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("roomNumber", number);
+            updates.put("price", price);
+            updates.put("area", area);
+            tx.update(roomRef, updates);
+            return null;
+        }).addOnSuccessListener(v -> {
+            syncRoomNumber(roomId, number);
+            callback.onSuccess();
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Cập nhật bản sao số phòng trong hợp đồng và hóa đơn
+    private void syncRoomNumber(String roomId, String number) {
+        for (String collection : new String[]{"contracts", "invoices"}) {
+            db.collection(collection).whereEqualTo("roomId", roomId).get().addOnSuccessListener(snap -> {
+                WriteBatch batch = db.batch();
+                for (DocumentSnapshot d : snap.getDocuments()) {
+                    batch.update(d.getReference(), "roomNumber", number);
+                }
+                batch.commit();
+            });
+        }
+    }
+
+    // ---------- Hợp đồng ----------
+    public void createContract(String roomId, String roomNumber, UserProfile tenant, String startDate,
+                               String endDate, double rentalPrice, double deposit, String terms,
+                               ActionCallback callback) {
+        DocumentReference roomRef = db.collection("rooms").document(roomId);
+        DocumentReference contractRef = db.collection("contracts").document();
+
+        db.runTransaction(tx -> {
+                    DocumentSnapshot room = tx.get(roomRef);
+                    if (!room.exists() || !"AVAILABLE".equals(room.getString("status"))) {
+                        throw new FirebaseFirestoreException("Phòng này không còn trống!",
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
                     }
-                }
-            } catch (Exception e) {
-                if (callback != null) {
-                    callback.onError("Lỗi khi lưu dữ liệu: " + e.getMessage());
-                }
+                    Contract c = new Contract();
+                    c.setRoomId(roomId);
+                    c.setRoomNumber(roomNumber);
+                    c.setTenantId(tenant.getUid());
+                    c.setTenantName(tenant.getFullName());
+                    c.setStartDate(startDate);
+                    c.setEndDate(endDate);
+                    c.setRentalPrice(rentalPrice);
+                    c.setDeposit(deposit);
+                    c.setTerms(terms);
+                    c.setStatus("ACTIVE");
+                    tx.set(contractRef, c);
+                    tx.update(roomRef, "status", "RENTED");
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    public void getTenantDetailsByRoom(String roomId, TenantDetailsCallback callback) {
+        ContractRepository.loadByRoom(roomId, null, new ContractRepository.LoadCallback() {
+            @Override
+            public void onLoaded(Contract contract, RentalRoom room, UserProfile tenant) {
+                callback.onLoaded(tenant, contract);
+            }
+
+            @Override
+            public void onError(String message) {
+                callback.onError(message);
             }
         });
     }
 
-    // 2. Quản lý Hóa Đơn (UPSERT - Cập nhật đè hóa đơn nếu đã tạo trong tháng)
-    public void createOrUpdateInvoice(long roomId, double electricRate, double waterRate, double serviceFee, SaveCallback callback) {
-        executor.execute(() -> {
-            try {
-                Contract contract = contractDao.getActiveContractByRoomIdSync(roomId);
-                if (contract == null) {
-                    if (callback != null) callback.onError("Phòng này hiện chưa có hợp đồng thuê!");
-                    return;
+    // ---------- Điện nước ----------
+    public void saveOrUpdateMeterReading(String roomId, int month, int year, int newElectricity,
+                                         int newWater, SaveCallback callback) {
+        Task<QuerySnapshot> readingsTask = db.collection("meterReadings").whereEqualTo("roomId", roomId).get();
+        Task<QuerySnapshot> contractTask = activeContractQuery(roomId).get();
+
+        Tasks.whenAllSuccess(readingsTask, contractTask).addOnSuccessListener(results -> {
+            QuerySnapshot readings = (QuerySnapshot) results.get(0);
+            QuerySnapshot contracts = (QuerySnapshot) results.get(1);
+            String tenantId = contracts.isEmpty() ? "" : contracts.getDocuments().get(0).getString("tenantId");
+            final String tid = tenantId == null ? "" : tenantId;
+
+            MeterReading existing = null;
+            for (DocumentSnapshot d : readings.getDocuments()) {
+                MeterReading r = d.toObject(MeterReading.class);
+                if (r != null && r.getMonth() == month && r.getYear() == year) {
+                    existing = r;
+                    break;
                 }
-
-                Calendar calendar = Calendar.getInstance();
-                int month = calendar.get(Calendar.MONTH) + 1;
-                int year = calendar.get(Calendar.YEAR);
-
-                MeterReading latestReading = meterReadingDao.getLatestReadingByRoomIdSync(roomId);
-                if (latestReading == null) {
-                    if (callback != null) callback.onError("Chưa nhập chỉ số điện nước cho tháng này!");
-                    return;
-                }
-
-                int electricUsed = latestReading.getNewElectricity() - latestReading.getOldElectricity();
-                int waterUsed = latestReading.getNewWater() - latestReading.getOldWater();
-
-                double roomAmount = roomDao.getRoomByIdSync(roomId).getPrice();
-                double elecAmount = electricUsed * electricRate;
-                double waterAmount = waterUsed * waterRate;
-                double totalAmount = roomAmount + elecAmount + waterAmount + serviceFee;
-
-                String createdDate = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
-
-                Invoice existingInvoice = invoiceDao.getInvoiceByContractAndMonthSync(contract.getId(), month, year);
-
-                if (existingInvoice != null) {
-                    existingInvoice.setMeterReadingId(latestReading.getId());
-                    existingInvoice.setRoomAmount(roomAmount);
-                    existingInvoice.setElectricityAmount(elecAmount);
-                    existingInvoice.setWaterAmount(waterAmount);
-                    existingInvoice.setServiceAmount(serviceFee);
-                    existingInvoice.setTotalAmount(totalAmount);
-                    existingInvoice.setCreatedDate(createdDate);
-
-                    invoiceDao.update(existingInvoice);
-                    if (callback != null) callback.onSuccess("Đã cập nhật lại hóa đơn Tháng " + month + "/" + year);
-                } else {
-                    Invoice newInvoice = new Invoice(contract.getId(), latestReading.getId(), month, year, roomAmount, elecAmount, waterAmount, serviceFee, totalAmount, false, createdDate);
-                    invoiceDao.insert(newInvoice);
-                    if (callback != null) callback.onSuccess("Tạo hóa đơn mới thành công!");
-                }
-
-            } catch (Exception e) {
-                if (callback != null) callback.onError("Lỗi xử lý hóa đơn: " + e.getMessage());
             }
-        });
-    }
+            MeterReading latest = latestReading(readings);
 
-    // 3. Xóa Hóa Đơn (Bổ sung để xóa hóa đơn dư thừa/rác)
-    public void deleteInvoice(Invoice invoice, ActionCallback callback) {
-        executor.execute(() -> {
-            try {
-                invoiceDao.delete(invoice);
-                if (callback != null) callback.onSuccess();
-            } catch (Exception e) {
-                if (callback != null) callback.onError("Lỗi xóa hóa đơn: " + e.getMessage());
-            }
-        });
-    }
-
-    public void markInvoiceAsPaid(long invoiceId, ActionCallback callback) {
-        executor.execute(() -> {
-            Invoice invoice = invoiceDao.getInvoiceByIdSync(invoiceId);
-            if (invoice != null) {
-                invoice.setPaid(true);
-                invoiceDao.update(invoice);
-                if (callback != null) callback.onSuccess();
+            if (existing != null) {
+                db.collection("meterReadings").document(existing.getId())
+                        .update("newElectricity", newElectricity, "newWater", newWater, "tenantId", tid)
+                        .addOnSuccessListener(v -> callback.onSuccess(
+                                "Đã cập nhật chỉ số điện nước cho tháng " + month + "/" + year))
+                        .addOnFailureListener(e -> callback.onError(errorText(e)));
             } else {
-                if (callback != null) callback.onError("Không tìm thấy hóa đơn!");
+                int oldElec = latest != null ? latest.getNewElectricity() : 0;
+                int oldWater = latest != null ? latest.getNewWater() : 0;
+                db.collection("meterReadings")
+                        .add(new MeterReading(roomId, tid, month, year, oldElec, newElectricity, oldWater, newWater))
+                        .addOnSuccessListener(ref -> callback.onSuccess("Đã lưu thành công chỉ số điện nước mới!"))
+                        .addOnFailureListener(e -> callback.onError(errorText(e)));
             }
-        });
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
-    public void getTenantDetailsByRoom(long roomId, TenantDetailsCallback callback) {
-        executor.execute(() -> {
-            Contract contract = contractDao.getActiveContractByRoomIdSync(roomId);
-            if (contract == null) {
-                callback.onError("Phòng này chưa có hợp đồng thuê active!");
+    // ---------- Hóa đơn ----------
+    public void createOrUpdateInvoice(String roomId, double electricRate, double waterRate,
+                                      double serviceFee, SaveCallback callback) {
+        Task<QuerySnapshot> contractTask = activeContractQuery(roomId).get();
+        Task<QuerySnapshot> readingsTask = db.collection("meterReadings").whereEqualTo("roomId", roomId).get();
+        Task<DocumentSnapshot> roomTask = db.collection("rooms").document(roomId).get();
+
+        Tasks.whenAllSuccess(contractTask, readingsTask, roomTask).addOnSuccessListener(results -> {
+            QuerySnapshot contractSnap = (QuerySnapshot) results.get(0);
+            QuerySnapshot readingSnap = (QuerySnapshot) results.get(1);
+            RentalRoom room = ((DocumentSnapshot) results.get(2)).toObject(RentalRoom.class);
+
+            if (contractSnap.isEmpty()) {
+                callback.onError("Phòng này hiện chưa có hợp đồng thuê!");
+                return;
+            }
+            MeterReading latest = latestReading(readingSnap);
+            if (latest == null) {
+                callback.onError("Chưa nhập chỉ số điện nước cho tháng này!");
+                return;
+            }
+            if (room == null) {
+                callback.onError("Không tìm thấy phòng!");
                 return;
             }
 
-            TenantWithUser tenantWithUser = tenantDao.getTenantWithUserByIdSync(contract.getTenantId());
-            if (tenantWithUser != null && tenantWithUser.user != null) {
-                callback.onLoaded(tenantWithUser, contract);
-            } else {
-                callback.onError("Không tìm thấy dữ liệu người thuê tương ứng!");
+            final Contract contract = contractSnap.getDocuments().get(0).toObject(Contract.class);
+            Calendar cal = Calendar.getInstance();
+            final int month = cal.get(Calendar.MONTH) + 1;
+            final int year = cal.get(Calendar.YEAR);
+            final double roomAmount = room.getPrice();
+            final double elecAmount = (latest.getNewElectricity() - latest.getOldElectricity()) * electricRate;
+            final double waterAmount = (latest.getNewWater() - latest.getOldWater()) * waterRate;
+            final double total = roomAmount + elecAmount + waterAmount + serviceFee;
+            final String createdDate = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
+            final String readingId = latest.getId();
+            final String roomNumber = room.getRoomNumber();
+
+            db.collection("invoices")
+                    .whereEqualTo("contractId", contract.getId())
+                    .whereEqualTo("month", month)
+                    .whereEqualTo("year", year)
+                    .limit(1).get().addOnSuccessListener(existing -> {
+                        if (!existing.isEmpty()) {
+                            Map<String, Object> updates = new HashMap<>();
+                            updates.put("meterReadingId", readingId);
+                            updates.put("roomNumber", roomNumber);
+                            updates.put("roomAmount", roomAmount);
+                            updates.put("electricityAmount", elecAmount);
+                            updates.put("waterAmount", waterAmount);
+                            updates.put("serviceAmount", serviceFee);
+                            updates.put("totalAmount", total);
+                            updates.put("createdDate", createdDate);
+                            existing.getDocuments().get(0).getReference().update(updates)
+                                    .addOnSuccessListener(v -> callback.onSuccess(
+                                            "Đã cập nhật lại hóa đơn Tháng " + month + "/" + year))
+                                    .addOnFailureListener(e -> callback.onError(errorText(e)));
+                        } else {
+                            Invoice inv = new Invoice();
+                            inv.setContractId(contract.getId());
+                            inv.setRoomId(roomId);
+                            inv.setRoomNumber(roomNumber);
+                            inv.setTenantId(contract.getTenantId());
+                            inv.setTenantName(contract.getTenantName());
+                            inv.setMeterReadingId(readingId);
+                            inv.setMonth(month);
+                            inv.setYear(year);
+                            inv.setRoomAmount(roomAmount);
+                            inv.setElectricityAmount(elecAmount);
+                            inv.setWaterAmount(waterAmount);
+                            inv.setServiceAmount(serviceFee);
+                            inv.setTotalAmount(total);
+                            inv.setPaid(false);
+                            inv.setCreatedDate(createdDate);
+                            db.collection("invoices").add(inv)
+                                    .addOnSuccessListener(ref -> callback.onSuccess("Tạo hóa đơn mới thành công!"))
+                                    .addOnFailureListener(e -> callback.onError(errorText(e)));
+                        }
+                    }).addOnFailureListener(e -> callback.onError(errorText(e)));
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    public void deleteInvoice(Invoice invoice, ActionCallback callback) {
+        db.collection("invoices").document(invoice.getId()).delete()
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    public void markInvoiceAsPaid(String invoiceId, ActionCallback callback) {
+        db.collection("invoices").document(invoiceId).update("paid", true)
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // ---------- Tiện ích ----------
+    private Query activeContractQuery(String roomId) {
+        return db.collection("contracts").whereEqualTo("roomId", roomId)
+                .whereEqualTo("status", "ACTIVE").limit(1);
+    }
+
+    private MeterReading latestReading(QuerySnapshot snap) {
+        MeterReading latest = null;
+        for (DocumentSnapshot d : snap.getDocuments()) {
+            MeterReading r = d.toObject(MeterReading.class);
+            if (r == null) continue;
+            if (latest == null || r.getYear() * 100 + r.getMonth() > latest.getYear() * 100 + latest.getMonth()) {
+                latest = r;
             }
-        });
+        }
+        return latest;
+    }
+
+    private static String lockKey(String number) {
+        return number.trim().toLowerCase(Locale.ROOT).replace("/", "_");
+    }
+
+    private static String errorText(Exception e) {
+        if (e instanceof FirebaseFirestoreException) {
+            FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) e).getCode();
+            if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                return "Bạn không có quyền thực hiện thao tác này!";
+            }
+            if (code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                return "Không có kết nối mạng!";
+            }
+        }
+        return e.getMessage() != null ? e.getMessage() : "Đã xảy ra lỗi!";
     }
 }

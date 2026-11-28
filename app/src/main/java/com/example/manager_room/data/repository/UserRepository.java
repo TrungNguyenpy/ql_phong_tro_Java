@@ -2,72 +2,121 @@ package com.example.manager_room.data.repository;
 
 import android.app.Application;
 
-import com.example.manager_room.data.dao.TenantDao;
-import com.example.manager_room.data.dao.UserDao;
-import com.example.manager_room.data.database.AppDatabase;
-import com.example.manager_room.data.entity.Tenant;
-import com.example.manager_room.data.entity.User;
-import com.example.manager_room.util.PasswordHasher;
+import com.example.manager_room.data.model.UserProfile;
+import com.google.firebase.FirebaseNetworkException;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
+import com.google.firebase.auth.FirebaseAuthInvalidUserException;
+import com.google.firebase.auth.FirebaseAuthUserCollisionException;
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.FirebaseFirestore;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.HashMap;
+import java.util.Map;
 
 public class UserRepository {
-    private final UserDao userDao;
-    private final TenantDao tenantDao;
-    private final ExecutorService executor;
 
     public interface AuthCallback {
-        void onSuccess(User user);
-        void onError(String error);
+        void onSuccess(UserProfile user);
+        void onError(String message);
     }
 
-    public UserRepository(Application application) {
-        AppDatabase db = AppDatabase.getInstance(application);
-        userDao = db.userDao();
-        tenantDao = db.tenantDao();
-        executor = Executors.newSingleThreadExecutor();
+    public interface ResultCallback {
+        void onSuccess();
+        void onError(String message);
     }
 
-    // Đăng nhập
-    public void login(String username, String password, AuthCallback callback) {
-        executor.execute(() -> {
-            User user = userDao.getUserByUsernameSync(username);
-            if (user == null) {
-                callback.onError("Tài khoản không tồn tại!");
-                return;
-            }
+    private final FirebaseAuth auth = FirebaseAuth.getInstance();
+    private final FirebaseFirestore db = FirebaseFirestore.getInstance();
 
-            String hashedInput = PasswordHasher.hashPassword(password, user.getSalt());
-            if (hashedInput != null && hashedInput.equals(user.getPasswordHash())) {
-                callback.onSuccess(user);
-            } else {
-                callback.onError("Mật khẩu không chính xác!");
-            }
-        });
+    public UserRepository(Application application) { }
+
+    public void login(String email, String password, AuthCallback callback) {
+        auth.signInWithEmailAndPassword(email, password)
+                .addOnSuccessListener(result -> loadProfile(result.getUser(), callback))
+                .addOnFailureListener(e -> callback.onError(mapError(e)));
     }
 
-    // Đăng ký tài khoản mới & tự động khởi tạo Tenant
-    public void register(String username, String password, String fullName, String phone, AuthCallback callback) {
-        executor.execute(() -> {
-            User existingUser = userDao.getUserByUsernameSync(username);
-            if (existingUser != null) {
-                callback.onError("Tên đăng nhập đã tồn tại!");
-                return;
-            }
+    public void register(String email, String password, String fullName, String phone, AuthCallback callback) {
+        auth.createUserWithEmailAndPassword(email, password)
+                .addOnSuccessListener(result -> {
+                    FirebaseUser fu = result.getUser();
+                    if (fu == null) {
+                        callback.onError("Không tạo được tài khoản!");
+                        return;
+                    }
+                    Map<String, Object> data = new HashMap<>();
+                    data.put("email", email);
+                    data.put("fullName", fullName);
+                    data.put("phone", phone);
+                    data.put("role", "USER");
+                    data.put("identityCard", "");
+                    data.put("address", "");
+                    data.put("createdAt", FieldValue.serverTimestamp());
 
-            String salt = PasswordHasher.generateSalt();
-            String passwordHash = PasswordHasher.hashPassword(password, salt);
+                    db.collection("users").document(fu.getUid()).set(data)
+                            .addOnSuccessListener(v -> callback.onSuccess(
+                                    new UserProfile(fu.getUid(), email, fullName, phone, "USER", "", "")))
+                            .addOnFailureListener(e -> {
+                                fu.delete(); // tránh tài khoản mồ côi khi ghi hồ sơ thất bại
+                                callback.onError(mapError(e));
+                            });
+                })
+                .addOnFailureListener(e -> {
+                    if (e instanceof FirebaseAuthInvalidCredentialsException) {
+                        callback.onError("Email không hợp lệ!");
+                    } else {
+                        callback.onError(mapError(e));
+                    }
+                });
+    }
 
-            User newUser = new User(username, passwordHash, salt, fullName, phone, "USER");
-            long newUserId = userDao.insert(newUser);
-            newUser.setId(newUserId);
+    public void sendPasswordReset(String email, ResultCallback callback) {
+        auth.sendPasswordResetEmail(email)
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(mapError(e)));
+    }
 
-            // Tự động tạo hồ sơ Tenant để Admin gán vào phòng trọ
-            Tenant newTenant = new Tenant(newUserId, "Chưa cập nhật CCCD", "Chưa cập nhật địa chỉ");
-            tenantDao.insert(newTenant);
+    private void loadProfile(FirebaseUser fu, AuthCallback callback) {
+        if (fu == null) {
+            callback.onError("Không đăng nhập được!");
+            return;
+        }
+        db.collection("users").document(fu.getUid()).get()
+                .addOnSuccessListener(doc -> {
+                    if (!doc.exists()) {
+                        auth.signOut();
+                        callback.onError("Tài khoản chưa có hồ sơ. Hãy liên hệ chủ trọ!");
+                        return;
+                    }
+                    callback.onSuccess(fromDoc(fu.getUid(), doc));
+                })
+                .addOnFailureListener(e -> {
+                    auth.signOut();
+                    callback.onError(mapError(e));
+                });
+    }
 
-            callback.onSuccess(newUser);
-        });
+    private UserProfile fromDoc(String uid, DocumentSnapshot doc) {
+        return new UserProfile(uid,
+                str(doc.getString("email")), str(doc.getString("fullName")),
+                str(doc.getString("phone")), str(doc.getString("role")).isEmpty() ? "USER" : doc.getString("role"),
+                str(doc.getString("identityCard")), str(doc.getString("address")));
+    }
+
+    private String str(String s) {
+        return s == null ? "" : s;
+    }
+
+    private String mapError(Exception e) {
+        if (e instanceof FirebaseAuthWeakPasswordException) return "Mật khẩu quá yếu (tối thiểu 6 ký tự)!";
+        if (e instanceof FirebaseAuthUserCollisionException) return "Email đã được đăng ký!";
+        if (e instanceof FirebaseAuthInvalidUserException
+                || e instanceof FirebaseAuthInvalidCredentialsException) return "Email hoặc mật khẩu không đúng!";
+        if (e instanceof FirebaseNetworkException) return "Không có kết nối mạng!";
+        return e.getMessage() != null ? e.getMessage() : "Đã xảy ra lỗi!";
     }
 }

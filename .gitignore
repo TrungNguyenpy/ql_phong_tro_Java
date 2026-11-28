@@ -16,17 +16,24 @@ gen/
 out/
 build/
 app/build/
+.cxx/
+.externalNativeBuild/
+captures/
 
-# Gradle files
+# Gradle files (Giữ lại gradlew và gradlew.bat)
 .gradle/
-gradlew.bat
+!gradle/wrapper/gradle-wrapper.jar
 
-# Local configuration file (sdk path, api keys, local properties)
+# Local configuration & Secrets
 local.properties
+*.jks
+*.keystore
+.env
+# Bỏ dấu # ở dòng dưới nếu repo công khai và có dùng Firebase
+# google-services.json
 
 # Android Studio / IntelliJ IDEA / VS Code / AI Tools
 .idea/
-.idea
 *.iml
 *.iws
 *.ipr
@@ -37,9 +44,12 @@ local.properties
 .gemini/
 .impeccable/
 
-# Log files
+# Log & Temp files
 *.log
+*.swp
+*~
 
 # OS generated files
 .DS_Store
 Thumbs.db
+Desktop.ini

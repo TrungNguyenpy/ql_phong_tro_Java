@@ -7,40 +7,30 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Transformations;
 
-import com.example.manager_room.data.dao.ContractDao;
-import com.example.manager_room.data.dao.InvoiceDao;
-import com.example.manager_room.data.dao.MeterReadingDao;
-import com.example.manager_room.data.dao.RoomDao;
-import com.example.manager_room.data.dao.TenantDao;
-import com.example.manager_room.data.dao.UserDao;
-import com.example.manager_room.data.database.AppDatabase;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
-import com.example.manager_room.data.entity.InvoiceWithContractAndRoom;
 import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.data.entity.RentalRoom;
-import com.example.manager_room.data.entity.Tenant;
-import com.example.manager_room.data.entity.User;
-import com.example.manager_room.util.PasswordHasher;
-import com.example.manager_room.util.SessionManager;
+import com.example.manager_room.data.model.UserProfile;
+import com.example.manager_room.data.repository.FirestoreDocLiveData;
+import com.example.manager_room.data.repository.FirestoreListLiveData;
+import com.example.manager_room.data.repository.Sorters;
+import com.google.firebase.auth.AuthCredential;
+import com.google.firebase.auth.EmailAuthProvider;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 public class UserViewModel extends AndroidViewModel {
-    private final TenantDao tenantDao;
-    private final ContractDao contractDao;
-    private final InvoiceDao invoiceDao;
-    private final RoomDao roomDao;
-    private final MeterReadingDao meterReadingDao;
-    private final UserDao userDao;
-    private final ExecutorService executor;
+    private final FirebaseFirestore db = FirebaseFirestore.getInstance();
+    private final FirebaseAuth auth = FirebaseAuth.getInstance();
+    private final String uid;
 
-    private final long currentUserId;
-    private final LiveData<User> currentUser;
-    private final LiveData<Tenant> currentTenant;
+    private final LiveData<UserProfile> currentUser;
     private final LiveData<Contract> activeContract;
+    private final LiveData<List<Invoice>> myInvoices;
 
     public interface UpdateCallback {
         void onSuccess();
@@ -49,87 +39,83 @@ public class UserViewModel extends AndroidViewModel {
 
     public UserViewModel(@NonNull Application application) {
         super(application);
-        AppDatabase db = AppDatabase.getInstance(application);
-        tenantDao = db.tenantDao();
-        contractDao = db.contractDao();
-        invoiceDao = db.invoiceDao();
-        roomDao = db.roomDao();
-        meterReadingDao = db.meterReadingDao();
-        userDao = db.userDao();
-        executor = Executors.newSingleThreadExecutor();
+        FirebaseUser fu = auth.getCurrentUser();
+        uid = fu != null ? fu.getUid() : "";
+        String docId = uid.isEmpty() ? "_none_" : uid;
 
-        SessionManager sessionManager = new SessionManager(application);
-        currentUserId = sessionManager.getUserId();
+        currentUser = new FirestoreDocLiveData<UserProfile>(db.collection("users").document(docId), UserProfile::fromDoc);
 
-        currentUser = userDao.getUserById(currentUserId);
-        currentTenant = tenantDao.getTenantByUserId(currentUserId);
+        LiveData<List<Contract>> myContracts = new FirestoreListLiveData<Contract>(
+                db.collection("contracts").whereEqualTo("tenantId", uid),
+                d -> d.toObject(Contract.class), null);
+        activeContract = Transformations.map(myContracts, list -> {
+            for (Contract c : list) if ("ACTIVE".equals(c.getStatus())) return c;
+            return null;
+        });
 
-        activeContract = Transformations.switchMap(currentTenant, tenant -> {
-            if (tenant != null) {
-                return contractDao.getActiveContractByTenantId(tenant.getId());
-            }
+        myInvoices = new FirestoreListLiveData<Invoice>(
+                db.collection("invoices").whereEqualTo("tenantId", uid),
+                d -> d.toObject(Invoice.class), Sorters.INVOICES_NEWEST_FIRST);
+    }
+
+    public String getUid() { return uid; }
+
+    public LiveData<UserProfile> getCurrentUser() { return currentUser; }
+
+    public LiveData<Contract> getActiveContract() { return activeContract; }
+
+    public LiveData<List<Invoice>> getMyInvoices() { return myInvoices; }
+
+    public LiveData<RentalRoom> getRoomById(String roomId) {
+        return new FirestoreDocLiveData<RentalRoom>(db.collection("rooms").document(roomId),
+                d -> d.toObject(RentalRoom.class));
+    }
+
+    public LiveData<Invoice> getLatestInvoice(String contractId) {
+        return Transformations.map(myInvoices, list -> {
+            for (Invoice i : list) if (contractId.equals(i.getContractId())) return i;
             return null;
         });
     }
 
-    public LiveData<User> getCurrentUser() {
-        return currentUser;
+    public LiveData<List<MeterReading>> getMeterReadingsByRoom(String roomId) {
+        return new FirestoreListLiveData<MeterReading>(
+                db.collection("meterReadings").whereEqualTo("roomId", roomId).whereEqualTo("tenantId", uid),
+                d -> d.toObject(MeterReading.class), Sorters.READINGS_NEWEST_FIRST);
     }
 
-    public LiveData<Tenant> getCurrentTenant() {
-        return currentTenant;
-    }
+    public void updateProfile(String fullName, String phone, String identityCard, String address,
+                              String oldPass, String newPass, UpdateCallback callback) {
+        FirebaseUser user = auth.getCurrentUser();
+        if (user == null) {
+            callback.onError("Chưa đăng nhập!");
+            return;
+        }
+        if (oldPass.isEmpty() != newPass.isEmpty()) {
+            callback.onError("Hãy nhập đủ cả mật khẩu cũ và mật khẩu mới!");
+            return;
+        }
 
-    public LiveData<Contract> getActiveContract() {
-        return activeContract;
-    }
+        Runnable saveProfile = () -> db.collection("users").document(user.getUid())
+                .update("fullName", fullName, "phone", phone,
+                        "identityCard", identityCard, "address", address)
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(
+                        e.getMessage() != null ? e.getMessage() : "Không cập nhật được hồ sơ!"));
 
-    public LiveData<RentalRoom> getRoomById(long roomId) {
-        return roomDao.getRoomById(roomId);
-    }
-
-    public LiveData<Invoice> getLatestInvoice(long contractId) {
-        return invoiceDao.getLatestInvoiceByContractId(contractId);
-    }
-
-    // Cập nhật dùng DTO InvoiceWithContractAndRoom
-    public LiveData<List<InvoiceWithContractAndRoom>> getInvoicesByContractWithRoom(long contractId) {
-        return invoiceDao.getInvoicesByContractWithRoom(contractId);
-    }
-
-    public LiveData<List<Invoice>> getInvoicesByContract(long contractId) {
-        return invoiceDao.getInvoicesByContract(contractId);
-    }
-
-    public LiveData<List<MeterReading>> getMeterReadingsByRoom(long roomId) {
-        return meterReadingDao.getReadingsByRoomId(roomId);
-    }
-
-    public void updateProfile(String fullName, String phone, String oldPass, String newPass, UpdateCallback callback) {
-        executor.execute(() -> {
-            User user = currentUser.getValue();
-            if (user == null) {
-                callback.onError("Không tìm thấy người dùng!");
+        if (!oldPass.isEmpty()) {
+            if (newPass.length() < 6) {
+                callback.onError("Mật khẩu mới tối thiểu 6 ký tự!");
                 return;
             }
-
-            user.setFullName(fullName);
-            user.setPhone(phone);
-
-            // Kiểm tra nếu có đổi mật khẩu
-            if (!oldPass.isEmpty() && !newPass.isEmpty()) {
-                String hashedOldPass = PasswordHasher.hashPassword(oldPass, user.getSalt());
-                if (hashedOldPass == null || !hashedOldPass.equals(user.getPasswordHash())) {
-                    callback.onError("Mật khẩu cũ không chính xác!");
-                    return;
-                }
-                String newSalt = PasswordHasher.generateSalt();
-                user.setSalt(newSalt);
-                user.setPasswordHash(PasswordHasher.hashPassword(newPass, newSalt));
-            }
-
-            userDao.update(user);
-            callback.onSuccess();
-        });
+            AuthCredential credential = EmailAuthProvider.getCredential(user.getEmail(), oldPass);
+            user.reauthenticate(credential)
+                    .addOnSuccessListener(v -> user.updatePassword(newPass)
+                            .addOnSuccessListener(v2 -> saveProfile.run())
+                            .addOnFailureListener(e -> callback.onError("Không đổi được mật khẩu: " + e.getMessage())))
+                    .addOnFailureListener(e -> callback.onError("Mật khẩu cũ không chính xác!"));
+        } else {
+            saveProfile.run();
+        }
     }
 }

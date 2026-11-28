@@ -15,7 +15,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
-import com.example.manager_room.data.entity.InvoiceWithContractAndRoom;
 import com.example.manager_room.databinding.FragmentAdminInvoiceBinding;
 import com.example.manager_room.ui.user.InvoiceAdapter;
 import com.example.manager_room.util.PdfExporter;
@@ -29,7 +28,7 @@ public class AdminInvoiceFragment extends Fragment {
     private FragmentAdminInvoiceBinding binding;
     private AdminViewModel adminViewModel;
     private InvoiceAdapter invoiceAdapter;
-    private List<InvoiceWithContractAndRoom> allInvoices = new ArrayList<>();
+    private List<Invoice> allInvoices = new ArrayList<>();
     private int tabIndex = 0;
 
     @Nullable
@@ -47,7 +46,9 @@ public class AdminInvoiceFragment extends Fragment {
         invoiceAdapter = new InvoiceAdapter(new InvoiceAdapter.OnInvoiceClickListener() {
             @Override
             public void onExportPdf(Invoice invoice) {
-                PdfExporter.exportInvoiceToPdf(requireContext(), invoice, "Phòng trọ", "Khách thuê");
+                PdfExporter.exportInvoiceToPdf(requireContext(), invoice,
+                        invoice.getRoomNumber() != null ? invoice.getRoomNumber() : "Phòng trọ",
+                        invoice.getTenantName() != null ? invoice.getTenantName() : "Khách thuê");
             }
 
             @Override
@@ -61,12 +62,12 @@ public class AdminInvoiceFragment extends Fragment {
                                 adminViewModel.markInvoiceAsPaid(invoice.getId(), new AdminViewModel.ActionCallback() {
                                     @Override
                                     public void onSuccess() {
-                                        toastOnUi("Cập nhật thanh toán thành công!");
+                                        toast("Cập nhật thanh toán thành công!");
                                     }
 
                                     @Override
                                     public void onError(String error) {
-                                        toastOnUi(error);
+                                        toast(error);
                                     }
                                 }))
                         .setNegativeButton("Hủy", (dialog, which) -> dialog.dismiss())
@@ -78,12 +79,12 @@ public class AdminInvoiceFragment extends Fragment {
                 adminViewModel.deleteInvoice(invoice, new AdminViewModel.ActionCallback() {
                     @Override
                     public void onSuccess() {
-                        toastOnUi("Đã xóa hóa đơn!");
+                        toast("Đã xóa hóa đơn!");
                     }
 
                     @Override
                     public void onError(String error) {
-                        toastOnUi(error);
+                        toast(error);
                     }
                 });
             }
@@ -92,7 +93,7 @@ public class AdminInvoiceFragment extends Fragment {
         binding.rvAdminInvoices.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvAdminInvoices.setAdapter(invoiceAdapter);
 
-        adminViewModel.getAllInvoicesWithRoom().observe(getViewLifecycleOwner(), list -> {
+        adminViewModel.getAllInvoices().observe(getViewLifecycleOwner(), list -> {
             allInvoices = list != null ? list : new ArrayList<>();
             applyFilter();
         });
@@ -114,22 +115,19 @@ public class AdminInvoiceFragment extends Fragment {
 
     private void applyFilter() {
         if (binding == null) return;
-        List<InvoiceWithContractAndRoom> result = new ArrayList<>();
-        for (InvoiceWithContractAndRoom item : allInvoices) {
-            if (item.invoice == null) continue;
+        List<Invoice> result = new ArrayList<>();
+        for (Invoice inv : allInvoices) {
             boolean ok = tabIndex == 0
-                    || (tabIndex == 1 && !item.invoice.isPaid())
-                    || (tabIndex == 2 && item.invoice.isPaid());
-            if (ok) result.add(item);
+                    || (tabIndex == 1 && !inv.isPaid())
+                    || (tabIndex == 2 && inv.isPaid());
+            if (ok) result.add(inv);
         }
         invoiceAdapter.submitList(result);
         binding.tvInvoiceEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    private void toastOnUi(String message) {
-        if (getActivity() == null) return;
-        getActivity().runOnUiThread(() ->
-                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show());
+    private void toast(String message) {
+        if (isAdded()) Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
     }
 
     @Override

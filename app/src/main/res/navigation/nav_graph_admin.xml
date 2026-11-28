@@ -30,7 +30,7 @@
         android:label="Chi tiết phòng">
         <argument
             android:name="roomId"
-            app:argType="long" />
+            app:argType="string" />
     </fragment>
 
     <fragment

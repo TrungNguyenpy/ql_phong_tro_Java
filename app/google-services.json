@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "977048981605",
+    "project_id": "room-management-a0a0f",
+    "storage_bucket": "room-management-a0a0f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:977048981605:android:1cb6331456cc0b9aa1b68c",
+        "android_client_info": {
+          "package_name": "com.example.manager_room"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCI_ohPWPHt8rsrSVrfLTKMGiIutk1_xM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

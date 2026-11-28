@@ -7,7 +7,7 @@
         <item name="colorOnPrimaryContainer">@color/primary_slate_blue</item>
 
         <item name="android:windowBackground">@color/bg_light</item>
-        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorSurface">@color/surface_card</item>
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="colorOnSurfaceVariant">@color/text_secondary</item>
 
@@ -17,14 +17,15 @@
         <item name="colorSecondaryContainer">@color/primary_container</item>
     </style>
 
-    <!-- Card -->
+    <!-- Card Stat -->
     <style name="Widget.Custom.CardStat" parent="Widget.MaterialComponents.CardView">
-        <item name="cardBackgroundColor">#FFFFFF</item>
+        <item name="cardBackgroundColor">@color/surface_card</item>
         <item name="cardCornerRadius">20dp</item>
         <item name="cardElevation">2dp</item>
         <item name="strokeWidth">0dp</item>
     </style>
 
+    <!-- Card Room -->
     <style name="Widget.Custom.CardRoom" parent="Widget.MaterialComponents.CardView">
         <item name="cardBackgroundColor">@color/surface_card</item>
         <item name="cardCornerRadius">18dp</item>
@@ -86,6 +87,5 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textColor">@color/text_secondary</item>
     </style>
-
 
 </resources>

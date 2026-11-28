@@ -18,9 +18,10 @@ import java.util.List;
 
 public class RoomDialogs {
 
-    public static boolean isDuplicate(List<RentalRoom> rooms, String number, long excludeId) {
+    public static boolean isDuplicate(List<RentalRoom> rooms, String number, String excludeId) {
         for (RentalRoom r : rooms) {
-            if (r.getId() != excludeId && r.getRoomNumber() != null
+            boolean sameRoom = excludeId != null && excludeId.equals(r.getId());
+            if (!sameRoom && r.getRoomNumber() != null
                     && r.getRoomNumber().trim().equalsIgnoreCase(number.trim())) {
                 return true;
             }

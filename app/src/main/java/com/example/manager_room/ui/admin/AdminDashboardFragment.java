@@ -13,13 +13,12 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
-import com.example.manager_room.data.entity.TenantWithUser;
+import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.FragmentAdminDashboardBinding;
 import com.example.manager_room.databinding.ItemSheetRowBinding;
 import com.example.manager_room.databinding.SheetListBinding;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.example.manager_room.util.LandlordInfo;
-
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,9 +30,10 @@ import java.util.TreeMap;
 public class AdminDashboardFragment extends Fragment {
     private FragmentAdminDashboardBinding binding;
     private AdminViewModel adminViewModel;
+    private final LandlordInfo landlordInfo = new LandlordInfo();
 
     private int availableCount = 0, rentedCount = 0;
-    private List<TenantWithUser> tenantList = new ArrayList<>();
+    private List<UserProfile> tenantList = new ArrayList<>();
     private List<Invoice> invoiceList = new ArrayList<>();
 
     @Nullable
@@ -75,12 +75,22 @@ public class AdminDashboardFragment extends Fragment {
             binding.tvRevenue.setText(formatCompact(revenue));
         });
 
-        adminViewModel.getAllTenantsWithUsers().observe(getViewLifecycleOwner(), tenants -> {
+        adminViewModel.getAllTenants().observe(getViewLifecycleOwner(), tenants -> {
             if (tenants != null) tenantList = tenants;
         });
 
         binding.cardRented.setOnClickListener(v -> showTenantsSheet());
         binding.cardRevenue.setOnClickListener(v -> showRevenueSheet());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        landlordInfo.load(() -> {
+            if (binding == null) return;
+            String ownerName = landlordInfo.get(LandlordInfo.NAME);
+            if (!ownerName.isEmpty()) binding.tvOwnerName.setText(ownerName);
+        });
     }
 
     private String formatCompact(double value) {
@@ -94,21 +104,25 @@ public class AdminDashboardFragment extends Fragment {
         return String.format(new Locale("vi", "VN"), "%,.0fđ", v);
     }
 
+    private String orDefault(String s) {
+        return s == null || s.trim().isEmpty() ? "Chưa cập nhật" : s;
+    }
+
     private void showTenantsSheet() {
         SheetListBinding sb = SheetListBinding.inflate(getLayoutInflater());
         sb.tvSheetTitle.setText("Người thuê đã đăng ký");
         sb.tvSheetSubtitle.setText(tenantList.size() + " tài khoản");
         sb.tvSheetEmpty.setVisibility(tenantList.isEmpty() ? View.VISIBLE : View.GONE);
 
-        for (TenantWithUser item : tenantList) {
+        for (UserProfile user : tenantList) {
             ItemSheetRowBinding row = ItemSheetRowBinding.inflate(getLayoutInflater(), sb.llSheetItems, false);
-            String name = (item.user != null && item.user.getFullName() != null) ? item.user.getFullName() : "Chưa đặt tên";
-            String phone = (item.user != null && item.user.getPhone() != null) ? item.user.getPhone() : "Chưa cập nhật";
-            String cccd = (item.tenant != null && item.tenant.getIdentityCard() != null) ? item.tenant.getIdentityCard() : "Chưa cập nhật";
+            String name = user.getFullName().isEmpty() ? "Chưa đặt tên" : user.getFullName();
 
-            row.tvRowAvatar.setText(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase());
+            row.tvRowAvatar.setText(name.substring(0, 1).toUpperCase());
             row.tvRowTitle.setText(name);
-            row.tvRowSub.setText("SĐT: " + phone + "\nCCCD: " + cccd);
+            row.tvRowSub.setText("SĐT: " + orDefault(user.getPhone())
+                    + "\nEmail: " + orDefault(user.getEmail())
+                    + "\nCCCD: " + orDefault(user.getIdentityCard()));
             row.tvRowAmount.setVisibility(View.GONE);
             sb.llSheetItems.addView(row.getRoot());
         }
@@ -125,7 +139,7 @@ public class AdminDashboardFragment extends Fragment {
         Map<Integer, double[]> byMonth = new TreeMap<>(Collections.reverseOrder());
         double totalPaid = 0;
         for (Invoice inv : invoiceList) {
-            int key = (int) (inv.getYear() * 100 + inv.getMonth());
+            int key = inv.getYear() * 100 + inv.getMonth();
             double[] agg = byMonth.get(key);
             if (agg == null) {
                 agg = new double[3];
@@ -160,13 +174,7 @@ public class AdminDashboardFragment extends Fragment {
         dialog.setContentView(sb.getRoot());
         dialog.show();
     }
-    @Override
-    public void onResume() {
-        super.onResume();
-        if (binding == null) return;
-        String ownerName = new LandlordInfo(requireContext()).get(LandlordInfo.NAME);
-        if (!ownerName.isEmpty()) binding.tvOwnerName.setText(ownerName);
-    }
+
     @Override
     public void onDestroyView() {
         super.onDestroyView();

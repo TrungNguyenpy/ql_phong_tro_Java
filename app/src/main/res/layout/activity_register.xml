@@ -76,7 +76,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="Tên đăng nhập" />
+                android:text="Email" />
 
             <com.google.android.material.textfield.TextInputLayout
                 style="@style/Widget.App.TextInputLayout"
@@ -88,8 +88,8 @@
                     android:id="@+id/etUsername"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Nhập tên đăng nhập"
-                    android:inputType="text"
+                    android:hint="Nhập email"
+                    android:inputType="textEmailAddress"
                     android:minHeight="56dp" />
             </com.google.android.material.textfield.TextInputLayout>
 
