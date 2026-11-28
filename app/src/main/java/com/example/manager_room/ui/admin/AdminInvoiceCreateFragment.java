@@ -18,6 +18,7 @@ import com.example.manager_room.databinding.FragmentAdminInvoiceCreateBinding;
 import com.example.manager_room.util.LandlordInfo;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 public class AdminInvoiceCreateFragment extends Fragment {
@@ -25,6 +26,8 @@ public class AdminInvoiceCreateFragment extends Fragment {
     private AdminViewModel adminViewModel;
     private List<RentalRoom> roomList = new ArrayList<>();
     private final LandlordInfo landlordInfo = new LandlordInfo();
+    private final List<Integer> years = new ArrayList<>();
+    private int curMonth, curYear;
 
     @Nullable
     @Override
@@ -37,6 +40,7 @@ public class AdminInvoiceCreateFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         adminViewModel = new ViewModelProvider(this).get(AdminViewModel.class);
+        setupPeriodSpinners();
 
         // Chỉ liệt kê phòng đang thuê (phòng trống chưa có hợp đồng nên không lập được hóa đơn)
         adminViewModel.getAllRooms().observe(getViewLifecycleOwner(), rooms -> {
@@ -59,13 +63,18 @@ public class AdminInvoiceCreateFragment extends Fragment {
             if (binding == null) return;
             String elec = validRate(landlordInfo.get(LandlordInfo.ELEC));
             String water = validRate(landlordInfo.get(LandlordInfo.WATER));
+            String service = validRate(landlordInfo.get(LandlordInfo.SERVICE));
             if (binding.etElectricRate.getText().length() == 0 && elec != null) {
                 binding.etElectricRate.setText(elec);
             }
             if (binding.etWaterRate.getText().length() == 0 && water != null) {
                 binding.etWaterRate.setText(water);
             }
-            binding.tvRateHint.setVisibility(elec == null || water == null ? View.VISIBLE : View.GONE);
+            if (binding.etServiceFee.getText().length() == 0 && service != null) {
+                binding.etServiceFee.setText(service);
+            }
+            binding.tvRateHint.setVisibility(
+                    elec == null || water == null || service == null ? View.VISIBLE : View.GONE);
         });
 
         binding.btnGenerateInvoice.setOnClickListener(v -> {
@@ -94,7 +103,8 @@ public class AdminInvoiceCreateFragment extends Fragment {
             }
 
             RentalRoom selectedRoom = roomList.get(selectedPos);
-            adminViewModel.createOrUpdateInvoice(selectedRoom.getId(), elecRate, waterRate, serviceFee,
+            adminViewModel.createOrUpdateInvoice(selectedRoom.getId(), selectedMonth(), selectedYear(),
+                    elecRate, waterRate, serviceFee,
                     new AdminViewModel.SaveCallback() {
                         @Override
                         public void onSuccess(String message) {
@@ -113,6 +123,42 @@ public class AdminInvoiceCreateFragment extends Fragment {
                         }
                     });
         });
+    }
+
+    // Kỳ mặc định = tháng hiện tại; năm hiện tại trước, lùi dần 3 năm (giống màn Điện nước)
+    private void setupPeriodSpinners() {
+        Calendar now = Calendar.getInstance();
+        curMonth = now.get(Calendar.MONTH) + 1;
+        curYear = now.get(Calendar.YEAR);
+
+        List<String> months = new ArrayList<>();
+        for (int m = 1; m <= 12; m++) months.add("Tháng " + m);
+        ArrayAdapter<String> monthAdapter = new ArrayAdapter<>(requireContext(),
+                android.R.layout.simple_spinner_item, months);
+        monthAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        binding.spinnerMonth.setAdapter(monthAdapter);
+        binding.spinnerMonth.setSelection(curMonth - 1);
+
+        years.clear();
+        List<String> yearNames = new ArrayList<>();
+        for (int y = curYear; y >= curYear - 3; y--) {
+            years.add(y);
+            yearNames.add("Năm " + y);
+        }
+        ArrayAdapter<String> yearAdapter = new ArrayAdapter<>(requireContext(),
+                android.R.layout.simple_spinner_item, yearNames);
+        yearAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        binding.spinnerYear.setAdapter(yearAdapter);
+        binding.spinnerYear.setSelection(0);
+    }
+
+    private int selectedMonth() {
+        return binding.spinnerMonth.getSelectedItemPosition() + 1;
+    }
+
+    private int selectedYear() {
+        int pos = binding.spinnerYear.getSelectedItemPosition();
+        return pos >= 0 && pos < years.size() ? years.get(pos) : curYear;
     }
 
     // Trả về chuỗi số hợp lệ (vd "3500") hoặc null nếu chưa cấu hình / sai định dạng

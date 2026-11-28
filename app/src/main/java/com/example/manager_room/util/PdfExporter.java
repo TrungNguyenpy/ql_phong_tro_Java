@@ -130,6 +130,7 @@ public class PdfExporter {
     private static void savePdfToStorage(Context context, PdfDocument document, String fileName) {
         try {
             OutputStream out;
+            String where;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
@@ -138,16 +139,23 @@ public class PdfExporter {
                 Uri uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) throw new IOException("Không thể tạo file qua MediaStore");
                 out = context.getContentResolver().openOutputStream(uri);
+                where = "Đã lưu vào thư mục Tải xuống: " + fileName;
             } else {
-                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                if (!dir.exists()) dir.mkdirs();
-                out = new FileOutputStream(new File(dir, fileName));
+                // Android 7-9: ghi vào thư mục riêng của ứng dụng, không cần xin quyền lưu trữ
+                File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) throw new IOException("Bộ nhớ ngoài không khả dụng");
+                if (!dir.exists() && !dir.mkdirs()) throw new IOException("Không thể tạo thư mục lưu file");
+                File file = new File(dir, fileName);
+                out = new FileOutputStream(file);
+                where = "Đã lưu file: " + file.getAbsolutePath()
+                        + "\n(Thư mục riêng của ứng dụng: Android/data/" + context.getPackageName()
+                        + "/files/Download)";
             }
 
             if (out != null) {
                 document.writeTo(out);
                 out.close();
-                Toast.makeText(context, "Đã lưu vào thư mục Tải xuống: " + fileName, Toast.LENGTH_LONG).show();
+                Toast.makeText(context, where, Toast.LENGTH_LONG).show();
             }
         } catch (IOException e) {
             e.printStackTrace();

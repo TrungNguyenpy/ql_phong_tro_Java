@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.databinding.ItemMeterHistoryBinding;
+import com.example.manager_room.util.MeterUsage;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,8 +33,8 @@ public class MeterHistoryAdapter extends RecyclerView.Adapter<MeterHistoryAdapte
     @Override
     public void onBindViewHolder(@NonNull MeterViewHolder holder, int position) {
         MeterReading mr = list.get(position);
-        int electricUsed = mr.getNewElectricity() - mr.getOldElectricity();
-        int waterUsed = mr.getNewWater() - mr.getOldWater();
+        int electricUsed = MeterUsage.electric(mr);
+        int waterUsed = MeterUsage.water(mr);
 
         holder.binding.tvMeterMonth.setText("T" + mr.getMonth() + "/" + mr.getYear());
         holder.binding.tvMeterUsage.setText(electricUsed + " kWh | " + waterUsed + " m³");

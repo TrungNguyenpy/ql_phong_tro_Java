@@ -50,13 +50,9 @@ dependencies {
 
     implementation 'androidx.work:work-runtime:2.9.0'
 
-    implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
-
-    implementation 'com.github.bumptech.glide:glide:4.16.0'
-    annotationProcessor 'com.github.bumptech.glide:compiler:4.16.0'
-
     // MPAndroidChart
     implementation 'com.github.PhilJay:MPAndroidChart:v3.1.0'
+
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:5.10.0'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
@@ -66,7 +62,6 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
 
     // Thêm các thư viện Firebase bạn muốn dùng (không cần điền version):
-    implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
 }

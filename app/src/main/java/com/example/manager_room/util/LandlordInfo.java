@@ -10,7 +10,8 @@ import java.util.Map;
 public class LandlordInfo {
     public static final String NAME = "name", CCCD = "cccd", PHONE = "phone",
             ADDRESS = "address", PROPERTY = "property",
-            PAY_DAY = "pay_day", ELEC = "elec_rate", WATER = "water_rate";
+            PAY_DAY = "pay_day", ELEC = "elec_rate", WATER = "water_rate",
+            SERVICE = "service_fee";
 
     public interface SaveCallback {
         void onSuccess();

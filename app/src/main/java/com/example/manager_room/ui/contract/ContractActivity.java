@@ -126,14 +126,17 @@ public class ContractActivity extends AppCompatActivity {
 
     private void showLandlordDialog() {
         String[] keys = {LandlordInfo.NAME, LandlordInfo.CCCD, LandlordInfo.PHONE, LandlordInfo.ADDRESS,
-                LandlordInfo.PROPERTY, LandlordInfo.PAY_DAY, LandlordInfo.ELEC, LandlordInfo.WATER};
+                LandlordInfo.PROPERTY, LandlordInfo.PAY_DAY, LandlordInfo.ELEC, LandlordInfo.WATER,
+                LandlordInfo.SERVICE};
         String[] labels = {"Họ tên chủ trọ (Bên A)", "Số CCCD của chủ trọ", "Số điện thoại",
                 "Địa chỉ thường trú / liên hệ", "Địa chỉ nhà trọ", "Ngày thanh toán hằng tháng (1-31)",
-                "Đơn giá điện (đồng/kWh)", "Đơn giá nước (đồng/m³)"};
+                "Đơn giá điện (đồng/kWh)", "Đơn giá nước (đồng/m³)",
+                getString(R.string.landlord_service_fee_label)};
         int[] types = {InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE,
                 InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_TEXT,
-                InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER};
+                InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER,
+                InputType.TYPE_CLASS_NUMBER};
 
         LinearLayout container = newContainer();
         ScrollView scroll = new ScrollView(this);

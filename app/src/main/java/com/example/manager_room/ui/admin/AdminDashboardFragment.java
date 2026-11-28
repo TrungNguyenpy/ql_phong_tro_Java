@@ -594,11 +594,18 @@ public class AdminDashboardFragment extends Fragment {
         return R.string.dash_greeting_evening;
     }
 
+    // Số gọn kiểu Việt: 850k, 1,5tr, 2tỷ (dấu phẩy thập phân, bỏ ",0")
     private String formatCompact(double value) {
-        if (value >= 1_000_000_000) return String.format(Locale.US, "%.1fB", value / 1_000_000_000);
-        if (value >= 1_000_000) return String.format(Locale.US, "%.1fM", value / 1_000_000);
-        if (value >= 1_000) return String.format(Locale.US, "%.0fK", value / 1_000);
-        return String.format(Locale.US, "%.0f", value);
+        if (value >= 1_000_000_000) return compactUnit(value / 1_000_000_000, "tỷ");
+        if (value >= 1_000_000) return compactUnit(value / 1_000_000, "tr");
+        if (value >= 1_000) return String.format(new Locale("vi", "VN"), "%.0fk", value / 1_000);
+        return String.format(new Locale("vi", "VN"), "%.0f", value);
+    }
+
+    private String compactUnit(double v, String unit) {
+        String s = String.format(new Locale("vi", "VN"), "%.1f", v);
+        if (s.endsWith(",0")) s = s.substring(0, s.length() - 2);
+        return s + unit;
     }
 
     private String money(double v) {

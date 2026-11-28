@@ -5,7 +5,6 @@ import android.app.Application;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
-import androidx.lifecycle.Transformations;
 
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
@@ -16,6 +15,7 @@ import com.example.manager_room.data.repository.ContractRepository;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
+import com.example.manager_room.util.MeterUsage;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentReference;
@@ -27,7 +27,6 @@ import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.WriteBatch;
 
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
@@ -87,22 +86,6 @@ public class AdminViewModel extends AndroidViewModel {
     public LiveData<List<UserProfile>> getAllTenants() { return tenants; }
 
     public LiveData<List<Contract>> getActiveContracts() { return activeContracts; }
-
-    public LiveData<Integer> getRoomCountByStatus(String status) {
-        return Transformations.map(rooms, list -> {
-            int n = 0;
-            for (RentalRoom r : list) if (status.equals(r.getStatus())) n++;
-            return n;
-        });
-    }
-
-    public LiveData<List<Invoice>> getUnpaidInvoices() {
-        return Transformations.map(invoices, list -> {
-            List<Invoice> result = new ArrayList<>();
-            for (Invoice i : list) if (!i.isPaid()) result.add(i);
-            return result;
-        });
-    }
 
     // ---------- Phòng ----------
     public void addRoom(String roomNumber, double price, double area, ActionCallback callback) {
@@ -423,8 +406,15 @@ public class AdminViewModel extends AndroidViewModel {
     }
 
     // ---------- Hóa đơn ----------
-    public void createOrUpdateInvoice(String roomId, double electricRate, double waterRate,
-                                      double serviceFee, SaveCallback callback) {
+    // Lập hóa đơn cho đúng kỳ (month/year) đã chọn, dùng chỉ số điện nước của chính kỳ đó
+    public void createOrUpdateInvoice(String roomId, int month, int year, double electricRate,
+                                      double waterRate, double serviceFee, SaveCallback callback) {
+        Calendar now = Calendar.getInstance();
+        final int periodKey = year * 100 + month;
+        if (periodKey > now.get(Calendar.YEAR) * 100 + now.get(Calendar.MONTH) + 1) {
+            callback.onError("Không thể lập hóa đơn cho tháng trong tương lai!");
+            return;
+        }
         Task<QuerySnapshot> contractTask = activeContractQuery(roomId).get();
         Task<QuerySnapshot> readingsTask = db.collection("meterReadings").whereEqualTo("roomId", roomId).get();
         Task<DocumentSnapshot> roomTask = db.collection("rooms").document(roomId).get();
@@ -438,9 +428,10 @@ public class AdminViewModel extends AndroidViewModel {
                 callback.onError("Phòng này hiện chưa có hợp đồng thuê!");
                 return;
             }
-            MeterReading latest = latestReading(readingSnap);
+            MeterReading latest = readingForPeriod(readingSnap, month, year);
             if (latest == null) {
-                callback.onError("Chưa nhập chỉ số điện nước cho tháng này!");
+                callback.onError("Chưa ghi điện nước kỳ " + month + "/" + year
+                        + "! Hãy ghi chỉ số ở tab Điện nước trước.");
                 return;
             }
             if (room == null) {
@@ -449,13 +440,29 @@ public class AdminViewModel extends AndroidViewModel {
             }
 
             final Contract contract = contractSnap.getDocuments().get(0).toObject(Contract.class);
-            Calendar cal = Calendar.getInstance();
-            final int month = cal.get(Calendar.MONTH) + 1;
-            final int year = cal.get(Calendar.YEAR);
+            if (contract == null) {
+                callback.onError("Không đọc được hợp đồng của phòng!");
+                return;
+            }
+            // Kỳ phải nằm sau tháng bắt đầu hợp đồng
+            int startKey = periodKeyOf(contract.getStartDate());
+            if (startKey > 0 && periodKey < startKey) {
+                callback.onError("Kỳ " + month + "/" + year + " nằm trước ngày bắt đầu hợp đồng hiện tại ("
+                        + contract.getStartDate() + ")!");
+                return;
+            }
+            // Số liệu của kỳ phải thuộc đúng người thuê của hợp đồng này
+            String readingTenant = latest.getTenantId();
+            if (readingTenant != null && !readingTenant.isEmpty()
+                    && !readingTenant.equals(contract.getTenantId())) {
+                callback.onError("Chỉ số điện nước kỳ " + month + "/" + year
+                        + " thuộc người thuê khác, không thể lập hóa đơn cho hợp đồng hiện tại!");
+                return;
+            }
             // Tiền phòng theo giá hợp đồng; hợp đồng lỗi (giá <= 0) thì dùng giá phòng
             final double roomAmount = contract.getRentalPrice() > 0 ? contract.getRentalPrice() : room.getPrice();
-            final double elecAmount = (latest.getNewElectricity() - latest.getOldElectricity()) * electricRate;
-            final double waterAmount = (latest.getNewWater() - latest.getOldWater()) * waterRate;
+            final double elecAmount = MeterUsage.electric(latest) * electricRate;
+            final double waterAmount = MeterUsage.water(latest) * waterRate;
             final double total = roomAmount + elecAmount + waterAmount + serviceFee;
             final String createdDate = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
             final String readingId = latest.getId();
@@ -529,16 +536,23 @@ public class AdminViewModel extends AndroidViewModel {
                 .whereEqualTo("status", "ACTIVE").limit(1);
     }
 
-    private MeterReading latestReading(QuerySnapshot snap) {
-        MeterReading latest = null;
+    // Chỉ số điện nước của đúng kỳ (null nếu chưa ghi)
+    private MeterReading readingForPeriod(QuerySnapshot snap, int month, int year) {
         for (DocumentSnapshot d : snap.getDocuments()) {
             MeterReading r = d.toObject(MeterReading.class);
-            if (r == null) continue;
-            if (latest == null || r.getYear() * 100 + r.getMonth() > latest.getYear() * 100 + latest.getMonth()) {
-                latest = r;
-            }
+            if (r != null && r.getMonth() == month && r.getYear() == year) return r;
         }
-        return latest;
+        return null;
+    }
+
+    // "yyyy-MM-dd" -> năm*100 + tháng; 0 nếu sai định dạng
+    private static int periodKeyOf(String isoDate) {
+        try {
+            if (isoDate == null || isoDate.length() < 7) return 0;
+            return Integer.parseInt(isoDate.substring(0, 4)) * 100 + Integer.parseInt(isoDate.substring(5, 7));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static String lockKey(String number) {

@@ -13,6 +13,7 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.databinding.FragmentAdminMeterBinding;
 
@@ -44,20 +45,44 @@ public class AdminMeterFragment extends Fragment {
 
         setupPeriodSpinners();
 
+        // Chỉ liệt kê phòng đang thuê (phòng trống/bảo trì không có người thuê để ghi số)
         adminViewModel.getAllRooms().observe(getViewLifecycleOwner(), rooms -> {
-            if (rooms == null || rooms.isEmpty() || binding == null) return;
+            if (rooms == null || binding == null) return;
             int keep = binding.spinnerRooms.getSelectedItemPosition();
-            roomList = rooms;
+            String keepId = keep >= 0 && keep < roomList.size() ? roomList.get(keep).getId() : null;
 
+            roomList = new ArrayList<>();
             List<String> roomNames = new ArrayList<>();
-            for (RentalRoom r : rooms) roomNames.add("Phòng " + r.getRoomNumber());
+            for (RentalRoom r : rooms) {
+                if ("RENTED".equals(r.getStatus())) {
+                    roomList.add(r);
+                    roomNames.add("Phòng " + r.getRoomNumber());
+                }
+            }
 
             ArrayAdapter<String> adapter = new ArrayAdapter<>(requireContext(),
                     android.R.layout.simple_spinner_item, roomNames);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             binding.spinnerRooms.setAdapter(adapter);
 
-            int index = keep >= 0 && keep < roomList.size() ? keep : 0;
+            if (roomList.isEmpty()) {
+                selectedRoomId = null;
+                contextRequest++;
+                binding.llInitial.setVisibility(View.GONE);
+                binding.tvOldHint.setText(R.string.meter_no_rented_rooms);
+                binding.btnSaveMeter.setEnabled(false);
+                return;
+            }
+            binding.btnSaveMeter.setEnabled(true);
+
+            // Giữ phòng đang chọn nếu vẫn còn trong danh sách
+            int index = 0;
+            for (int i = 0; i < roomList.size(); i++) {
+                if (roomList.get(i).getId().equals(keepId)) {
+                    index = i;
+                    break;
+                }
+            }
             binding.spinnerRooms.setSelection(index);
             selectedRoomId = roomList.get(index).getId();
             refreshContext();

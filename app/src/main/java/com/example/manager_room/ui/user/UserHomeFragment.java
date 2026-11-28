@@ -34,6 +34,15 @@ public class UserHomeFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         userViewModel = new ViewModelProvider(this).get(UserViewModel.class);
 
+        // Lời chào theo tên gọi (từ cuối của họ tên); chưa có tên thì giữ "Khách thuê"
+        userViewModel.getCurrentUser().observe(getViewLifecycleOwner(), user -> {
+            if (binding == null || user == null) return;
+            String full = user.getFullName() == null ? "" : user.getFullName().trim();
+            if (full.isEmpty()) return;
+            String[] parts = full.split("\\s+");
+            binding.tvWelcome.setText(getString(R.string.user_welcome, parts[parts.length - 1]));
+        });
+
         userViewModel.getActiveContract().observe(getViewLifecycleOwner(), contract -> {
             if (contract != null) {
                 // Lấy thông tin phòng

@@ -21,6 +21,7 @@ import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentUserMeterBinding;
+import com.example.manager_room.util.MeterUsage;
 import com.github.mikephil.charting.charts.BarChart;
 import com.github.mikephil.charting.components.XAxis;
 import com.github.mikephil.charting.components.YAxis;
@@ -103,8 +104,8 @@ public class UserMeterFragment extends Fragment {
 
     // Bind dữ liệu thực tế vào 2 Card tóm tắt nhanh ở đầu trang
     private void updateLatestSummaryCard(MeterReading latest) {
-        int electricUsed = latest.getNewElectricity() - latest.getOldElectricity();
-        int waterUsed = latest.getNewWater() - latest.getOldWater();
+        int electricUsed = MeterUsage.electric(latest);
+        int waterUsed = MeterUsage.water(latest);
 
         binding.tvElectricTitle.setText("⚡ Điện (T" + latest.getMonth() + "/" + latest.getYear() + "):");
         binding.tvElectricValue.setText(electricUsed + " kWh");
@@ -142,8 +143,8 @@ public class UserMeterFragment extends Fragment {
 
         for (int i = 0; i < readings.size(); i++) {
             MeterReading mr = readings.get(i);
-            int electricUsed = mr.getNewElectricity() - mr.getOldElectricity();
-            int waterUsed = mr.getOldWater() > 0 ? (mr.getNewWater() - mr.getOldWater()) : mr.getNewWater();
+            int electricUsed = MeterUsage.electric(mr);
+            int waterUsed = MeterUsage.water(mr);
 
             electricEntries.add(new BarEntry(i, electricUsed));
             waterEntries.add(new BarEntry(i, waterUsed));

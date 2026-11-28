@@ -9,7 +9,7 @@
     <string name="meter_init_water_label">Chỉ số nước đầu kỳ (m³)</string>
     <string name="meter_init_water_hint">Số nước trên đồng hồ lúc bắt đầu</string>
 
-    <string name="invoice_rate_missing_hint">Chưa có đơn giá điện/nước trong Thông tin chủ trọ. Hãy nhập tay, hoặc vào Chi tiết phòng &gt; Hợp đồng &gt; Thông tin chủ trọ để lưu đơn giá dùng cho các lần sau.</string>
+    <string name="invoice_rate_missing_hint">Chưa có đủ đơn giá điện, nước hoặc phí dịch vụ trong Thông tin chủ trọ. Hãy nhập tay, hoặc vào Chi tiết phòng &gt; Hợp đồng &gt; Thông tin chủ trọ để lưu cho các lần sau.</string>
     <string name="invoice_elec_rate_hint">Nhập đơn giá điện</string>
     <string name="invoice_water_rate_hint">Nhập đơn giá nước</string>
 
@@ -213,4 +213,14 @@
     <string name="room_status_rented">ĐANG THUÊ</string>
     <string name="room_status_maintenance">BẢO TRÌ</string>
     <string name="room_maintenance_toast">Phòng đang bảo trì, chưa thể cho thuê.</string>
+
+    <!-- Đợt B -->
+    <string name="user_welcome">Xin chào, %1$s!</string>
+    <string name="meter_no_rented_rooms">Hiện chưa có phòng nào đang thuê để ghi điện nước.</string>
+    <string name="invoice_period_label">Kỳ hóa đơn (tháng / năm)</string>
+    <string name="invoice_month_cd">Chọn tháng lập hóa đơn</string>
+    <string name="invoice_year_cd">Chọn năm lập hóa đơn</string>
+    <!-- Đợt C -->
+    <string name="landlord_service_fee_label">Phí dịch vụ hằng tháng (đồng)</string>
+    <string name="invoice_service_fee_hint">Nhập phí dịch vụ (nhập 0 nếu không thu)</string>
 </resources>
