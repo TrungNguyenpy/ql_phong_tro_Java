@@ -15,13 +15,15 @@ import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentUserInvoiceListBinding;
-import com.example.manager_room.util.PdfExporter;
+import com.example.manager_room.util.PdfActions;
 
 public class UserInvoiceListFragment extends Fragment {
     private FragmentUserInvoiceListBinding binding;
     private UserViewModel userViewModel;
     private InvoiceAdapter adapter;
     private boolean loaded = false;
+    // Phải khởi tạo ở field (registerForActivityResult trước khi fragment STARTED)
+    private final PdfActions pdfActions = new PdfActions(this);
 
     @Nullable
     @Override
@@ -38,9 +40,9 @@ public class UserInvoiceListFragment extends Fragment {
         adapter = new InvoiceAdapter(new InvoiceAdapter.OnInvoiceClickListener() {
             @Override
             public void onExportPdf(Invoice invoice) {
-                PdfExporter.exportInvoiceToPdf(requireContext(), invoice,
-                        invoice.getRoomNumber() != null ? invoice.getRoomNumber() : "Phòng thuê",
-                        invoice.getTenantName() != null ? invoice.getTenantName() : "Khách thuê");
+                pdfActions.exportInvoice(invoice,
+                        invoice.getRoomNumber() != null ? invoice.getRoomNumber() : getString(R.string.pdf_default_room),
+                        invoice.getTenantName() != null ? invoice.getTenantName() : getString(R.string.pdf_default_tenant));
             }
 
             @Override

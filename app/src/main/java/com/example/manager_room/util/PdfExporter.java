@@ -1,98 +1,60 @@
 package com.example.manager_room.util;
 
-import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
-import android.widget.Toast;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
+import com.example.manager_room.data.entity.MeterReading;
+import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
+/**
+ * Tạo file PDF trong cache/pdf/ (Phần 4A). Việc mở, chia sẻ, lưu do {@link PdfActions} đảm nhiệm.
+ * Hóa đơn: tự ngắt trang, bảng khoản mục có chỉ số điện nước và đơn giá (nếu đọc được), tiêu đề chủ trọ.
+ */
 public class PdfExporter {
+    private static final int PAGE_W = 595, PAGE_H = 842, MARGIN = 40;
+    private static final int COLOR_PRIMARY = 0xFF3B5B8C;
+    private static final int COLOR_HEADER_BG = 0xFFE8EDF5;
+    private static final int COLOR_LINE = 0xFFD0D5DD;
+    private static final int COLOR_MUTED = 0xFF667085;
+    private static final int COLOR_GREEN = 0xFF2E7D32;
+    private static final int COLOR_RED = 0xFFC62828;
 
-    public static void exportInvoiceToPdf(Context context, Invoice invoice, String roomName, String tenantName) {
-        PdfDocument document = new PdfDocument();
-        PdfDocument.PageInfo pageInfo = new PdfDocument.PageInfo.Builder(595, 842, 1).create(); // Kích thước khổ A4
-        PdfDocument.Page page = document.startPage(pageInfo);
+    public interface Callback {
+        void onReady(File file);
 
-        Canvas canvas = page.getCanvas();
-        Paint paint = new Paint();
-        NumberFormat formatter = NumberFormat.getCurrencyInstance(new Locale("vi", "VN"));
-
-        // Tiêu đề
-        paint.setTextSize(22);
-        paint.setFakeBoldText(true);
-        paint.setColor(Color.BLACK);
-        canvas.drawText("HÓA ĐƠN TIỀN PHÒNG TRỌ", 140, 60, paint);
-
-        // Thông tin chung
-        paint.setTextSize(14);
-        paint.setFakeBoldText(false);
-        int startY = 110;
-        canvas.drawText("Tháng / Năm: " + invoice.getMonth() + "/" + invoice.getYear(), 50, startY, paint);
-        canvas.drawText("Phòng: " + roomName, 50, startY + 30, paint);
-        canvas.drawText("Khách thuê: " + tenantName, 50, startY + 60, paint);
-        canvas.drawText("Ngày lập: " + invoice.getCreatedDate(), 50, startY + 90, paint);
-
-        // Chi tiết dịch vụ
-        int tableY = startY + 140;
-        paint.setFakeBoldText(true);
-        canvas.drawText("Chi tiết khoản chi", 50, tableY, paint);
-        canvas.drawText("Số tiền", 400, tableY, paint);
-
-        paint.setFakeBoldText(false);
-        canvas.drawLine(50, tableY + 10, 545, tableY + 10, paint);
-
-        canvas.drawText("1. Tiền phòng", 50, tableY + 40, paint);
-        canvas.drawText(formatter.format(invoice.getRoomAmount()), 400, tableY + 40, paint);
-
-        canvas.drawText("2. Tiền điện", 50, tableY + 70, paint);
-        canvas.drawText(formatter.format(invoice.getElectricityAmount()), 400, tableY + 70, paint);
-
-        canvas.drawText("3. Tiền nước", 50, tableY + 100, paint);
-        canvas.drawText(formatter.format(invoice.getWaterAmount()), 400, tableY + 100, paint);
-
-        canvas.drawText("4. Tiền dịch vụ khác", 50, tableY + 130, paint);
-        canvas.drawText(formatter.format(invoice.getServiceAmount()), 400, tableY + 130, paint);
-
-        canvas.drawLine(50, tableY + 150, 545, tableY + 150, paint);
-
-        // Tổng tiền
-        paint.setFakeBoldText(true);
-        paint.setTextSize(16);
-        canvas.drawText("TỔNG CỘNG:", 50, tableY + 180, paint);
-        canvas.drawText(formatter.format(invoice.getTotalAmount()), 400, tableY + 180, paint);
-
-        canvas.drawText("Trạng thái:", 50, tableY + 210, paint);
-        canvas.drawText(invoice.isPaid() ? "ĐÃ THANH TOÁN" : "CHƯA THANH TOÁN", 400, tableY + 210, paint);
-
-        document.finishPage(page);
-
-        // Lưu file tương thích Android 10+
-        String fileName = "HoaDon_Thang_" + invoice.getMonth() + "_" + invoice.getYear() + ".pdf";
-        savePdfToStorage(context, document, fileName);
+        void onError(String message);
     }
 
-    public static void exportContractToPdf(Context context, CharSequence content, String fileName) {
-        final int pageW = 595, pageH = 842, margin = 50;
-        final int textW = pageW - 2 * margin;
-        final int usableH = pageH - 2 * margin;
+    private interface ReadingCallback {
+        void done(MeterReading reading);
+    }
+
+    // ---------- Hợp đồng ----------
+
+    // Chạy trên luồng gọi; ném IOException nếu không ghi được file
+    public static File exportContractToPdf(Context context, CharSequence content, String fileName) throws IOException {
+        final int textW = PAGE_W - 2 * 50;
+        final int usableH = PAGE_H - 2 * 50;
 
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.BLACK);
@@ -105,63 +67,306 @@ public class PdfExporter {
                 .build();
 
         PdfDocument document = new PdfDocument();
-        int top = 0, pageNumber = 1;
-        while (top < layout.getHeight()) {
-            int limit = top + usableH;
-            int line = layout.getLineForVertical(limit);
-            int bottom = layout.getLineBottom(line) <= limit ? layout.getLineBottom(line) : layout.getLineTop(line);
-            if (bottom <= top) bottom = limit;
-
-            PdfDocument.Page page = document.startPage(
-                    new PdfDocument.PageInfo.Builder(pageW, pageH, pageNumber++).create());
-            Canvas canvas = page.getCanvas();
-            canvas.save();
-            canvas.translate(margin, margin - top);
-            canvas.clipRect(0, top, textW, bottom);
-            layout.draw(canvas);
-            canvas.restore();
-            document.finishPage(page);
-            top = bottom;
-        }
-
-        savePdfToStorage(context, document, fileName);
-    }
-
-    private static void savePdfToStorage(Context context, PdfDocument document, String fileName) {
         try {
-            OutputStream out;
-            String where;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                values.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
-                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                Uri uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                if (uri == null) throw new IOException("Không thể tạo file qua MediaStore");
-                out = context.getContentResolver().openOutputStream(uri);
-                where = "Đã lưu vào thư mục Tải xuống: " + fileName;
-            } else {
-                // Android 7-9: ghi vào thư mục riêng của ứng dụng, không cần xin quyền lưu trữ
-                File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                if (dir == null) throw new IOException("Bộ nhớ ngoài không khả dụng");
-                if (!dir.exists() && !dir.mkdirs()) throw new IOException("Không thể tạo thư mục lưu file");
-                File file = new File(dir, fileName);
-                out = new FileOutputStream(file);
-                where = "Đã lưu file: " + file.getAbsolutePath()
-                        + "\n(Thư mục riêng của ứng dụng: Android/data/" + context.getPackageName()
-                        + "/files/Download)";
-            }
+            int top = 0, pageNumber = 1;
+            while (top < layout.getHeight()) {
+                int limit = top + usableH;
+                int line = layout.getLineForVertical(limit);
+                int bottom = layout.getLineBottom(line) <= limit ? layout.getLineBottom(line) : layout.getLineTop(line);
+                if (bottom <= top) bottom = limit;
 
-            if (out != null) {
-                document.writeTo(out);
-                out.close();
-                Toast.makeText(context, where, Toast.LENGTH_LONG).show();
+                PdfDocument.Page page = document.startPage(
+                        new PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageNumber++).create());
+                Canvas canvas = page.getCanvas();
+                canvas.save();
+                canvas.translate(50, 50 - top);
+                canvas.clipRect(0, top, textW, bottom);
+                layout.draw(canvas);
+                canvas.restore();
+                document.finishPage(page);
+                top = bottom;
             }
-        } catch (IOException e) {
-            e.printStackTrace();
-            Toast.makeText(context, "Lỗi khi xuất PDF: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            return write(context, document, fileName);
         } finally {
             document.close();
         }
+    }
+
+    // ---------- Hóa đơn ----------
+
+    // Đọc thông tin chủ trọ và chỉ số điện nước (nếu có) rồi dựng PDF ở luồng nền; callback chạy ở luồng chính
+    public static void exportInvoiceToPdf(Context context, Invoice invoice, String roomName,
+                                          String tenantName, Callback callback) {
+        final Context app = context.getApplicationContext();
+        final Handler main = new Handler(Looper.getMainLooper());
+        final LandlordInfo landlord = new LandlordInfo();
+        landlord.load(() -> loadReading(invoice, reading -> new Thread(() -> {
+            try {
+                File f = buildInvoice(app, invoice, roomName, tenantName, landlord, reading);
+                main.post(() -> callback.onReady(f));
+            } catch (Exception e) {
+                String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                main.post(() -> callback.onError(msg));
+            }
+        }).start()));
+    }
+
+    private static void loadReading(Invoice invoice, ReadingCallback cb) {
+        String id = invoice.getMeterReadingId();
+        if (id == null || id.isEmpty()) {
+            cb.done(null);
+            return;
+        }
+        FirebaseFirestore.getInstance().collection("meterReadings").document(id).get()
+                .addOnSuccessListener(d -> cb.done(d.exists() ? d.toObject(MeterReading.class) : null))
+                .addOnFailureListener(e -> cb.done(null)); // không đọc được thì in hóa đơn chỉ có tiền
+    }
+
+    private static File buildInvoice(Context ctx, Invoice inv, String roomName, String tenantName,
+                                     LandlordInfo landlord, MeterReading reading) throws IOException {
+        final Locale vi = new Locale("vi", "VN");
+        final NumberFormat money = NumberFormat.getCurrencyInstance(vi);
+        final PageWriter w = new PageWriter(ctx);
+        final int contentW = PAGE_W - 2 * MARGIN;
+
+        TextPaint body = paint(11f, false, Color.BLACK);
+        TextPaint bold = paint(11f, true, Color.BLACK);
+        TextPaint muted = paint(10f, false, COLOR_MUTED);
+
+        w.newPage();
+
+        // Dải tiêu đề
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(COLOR_PRIMARY);
+        w.canvas.drawRoundRect(new RectF(MARGIN, w.y, MARGIN + contentW, w.y + 58), 10, 10, fill);
+        TextPaint title = paint(18f, true, Color.WHITE);
+        TextPaint sub = paint(11f, false, Color.WHITE);
+        w.canvas.drawText(ctx.getString(R.string.pdf_title), MARGIN + 16, w.y + 26, title);
+        w.canvas.drawText(ctx.getString(R.string.pdf_period, inv.getMonth(), inv.getYear()),
+                MARGIN + 16, w.y + 46, sub);
+        w.y += 58 + 16;
+
+        // Thông tin chủ trọ
+        String property = landlord.get(LandlordInfo.PROPERTY);
+        String address = landlord.get(LandlordInfo.ADDRESS);
+        String owner = landlord.get(LandlordInfo.NAME);
+        String phone = landlord.get(LandlordInfo.PHONE);
+        if (!property.isEmpty()) w.block(property, MARGIN, contentW, bold, Layout.Alignment.ALIGN_NORMAL);
+        if (!address.isEmpty()) w.block(address, MARGIN, contentW, body, Layout.Alignment.ALIGN_NORMAL);
+        if (!owner.isEmpty()) {
+            String line = phone.isEmpty() ? ctx.getString(R.string.pdf_landlord_name, owner)
+                    : ctx.getString(R.string.pdf_landlord_contact, owner, phone);
+            w.block(line, MARGIN, contentW, muted, Layout.Alignment.ALIGN_NORMAL);
+        }
+        if (!property.isEmpty() || !address.isEmpty() || !owner.isEmpty()) w.y += 10;
+
+        // Thông tin hóa đơn
+        w.infoRow(ctx.getString(R.string.pdf_label_room), roomName, body, bold);
+        w.infoRow(ctx.getString(R.string.pdf_label_tenant), tenantName, body, bold);
+        w.infoRow(ctx.getString(R.string.pdf_label_date), formatDate(inv.getCreatedDate()), body, bold);
+        TextPaint statusPaint = paint(11f, true, inv.isPaid() ? COLOR_GREEN : COLOR_RED);
+        w.infoRow(ctx.getString(R.string.pdf_label_status),
+                ctx.getString(inv.isPaid() ? R.string.pdf_paid : R.string.pdf_unpaid), body, statusPaint);
+        w.y += 12;
+
+        // Bảng khoản mục
+        final float colItem = 130, colAmount = 120;
+        final float colDetail = contentW - colItem - colAmount;
+        final float xItem = MARGIN, xDetail = MARGIN + colItem, xAmount = MARGIN + colItem + colDetail;
+
+        Runnable header = () -> {
+            Paint bg = new Paint();
+            bg.setColor(COLOR_HEADER_BG);
+            w.canvas.drawRect(MARGIN, w.y, MARGIN + contentW, w.y + 24, bg);
+            w.canvas.drawText(ctx.getString(R.string.pdf_col_item), xItem + 8, w.y + 16, bold);
+            w.canvas.drawText(ctx.getString(R.string.pdf_col_detail), xDetail + 8, w.y + 16, bold);
+            String h = ctx.getString(R.string.pdf_col_amount);
+            w.canvas.drawText(h, xAmount + colAmount - 8 - bold.measureText(h), w.y + 16, bold);
+            w.y += 24;
+        };
+        w.ensure(24 + 40);
+        header.run();
+        w.onNewPage = header; // từ đây, sang trang mới thì vẽ lại dòng tiêu đề bảng
+
+        String roomDetail = ctx.getString(R.string.pdf_row_room_detail);
+        String elecDetail = "", waterDetail = "";
+        if (reading != null) {
+            elecDetail = usageText(ctx, reading.getOldElectricity(), reading.getNewElectricity(),
+                    MeterUsage.electric(reading), inv.getElectricityAmount(), R.string.pdf_unit_kwh, vi);
+            waterDetail = usageText(ctx, reading.getOldWater(), reading.getNewWater(),
+                    MeterUsage.water(reading), inv.getWaterAmount(), R.string.pdf_unit_m3, vi);
+        }
+
+        tableRow(w, ctx.getString(R.string.pdf_row_room), roomDetail, money.format(inv.getRoomAmount()),
+                body, xItem, xDetail, xAmount, colItem, colDetail, colAmount);
+        tableRow(w, ctx.getString(R.string.pdf_row_elec), elecDetail, money.format(inv.getElectricityAmount()),
+                body, xItem, xDetail, xAmount, colItem, colDetail, colAmount);
+        tableRow(w, ctx.getString(R.string.pdf_row_water), waterDetail, money.format(inv.getWaterAmount()),
+                body, xItem, xDetail, xAmount, colItem, colDetail, colAmount);
+        tableRow(w, ctx.getString(R.string.pdf_row_service), "", money.format(inv.getServiceAmount()),
+                body, xItem, xDetail, xAmount, colItem, colDetail, colAmount);
+
+        // Tổng cộng
+        w.ensure(34);
+        Paint totalBg = new Paint();
+        totalBg.setColor(COLOR_HEADER_BG);
+        w.canvas.drawRect(MARGIN, w.y, MARGIN + contentW, w.y + 30, totalBg);
+        TextPaint totalPaint = paint(13f, true, COLOR_PRIMARY);
+        w.canvas.drawText(ctx.getString(R.string.pdf_total), xItem + 8, w.y + 20, totalPaint);
+        String totalText = money.format(inv.getTotalAmount());
+        w.canvas.drawText(totalText, xAmount + colAmount - 8 - totalPaint.measureText(totalText), w.y + 20, totalPaint);
+        w.y += 30 + 16;
+
+        String payDay = landlord.get(LandlordInfo.PAY_DAY);
+        if (!payDay.isEmpty()) {
+            w.block(ctx.getString(R.string.pdf_pay_day, payDay), MARGIN, contentW, muted, Layout.Alignment.ALIGN_NORMAL);
+        }
+
+        w.finish();
+        try {
+            return write(ctx, w.doc, PdfFileNames.invoice(inv.getRoomNumber() != null ? inv.getRoomNumber() : roomName,
+                    inv.getMonth(), inv.getYear()));
+        } finally {
+            w.doc.close();
+        }
+    }
+
+    // "Số cũ 120 · số mới 180\nDùng 60 kWh × 3.500đ"
+    private static String usageText(Context ctx, int oldV, int newV, int used, double amount, int unitRes, Locale vi) {
+        String meter = ctx.getString(R.string.pdf_meter_detail, oldV, newV);
+        String unit = ctx.getString(unitRes);
+        String usage;
+        if (used > 0 && amount > 0) {
+            String rate = String.format(vi, "%,.0f", amount / used);
+            usage = ctx.getString(R.string.pdf_usage_rate, used, unit, rate);
+        } else {
+            usage = ctx.getString(R.string.pdf_usage, used, unit);
+        }
+        return meter + "\n" + usage;
+    }
+
+    private static void tableRow(PageWriter w, String item, String detail, String amount, TextPaint p,
+                                 float xItem, float xDetail, float xAmount,
+                                 float colItem, float colDetail, float colAmount) {
+        StaticLayout l1 = layout(item, p, (int) colItem - 16, Layout.Alignment.ALIGN_NORMAL);
+        StaticLayout l2 = layout(detail, p, (int) colDetail - 16, Layout.Alignment.ALIGN_NORMAL);
+        float h = Math.max(Math.max(l1.getHeight(), l2.getHeight()), p.getTextSize() + 2) + 16;
+        w.ensure(h);
+        w.canvas.save();
+        w.canvas.translate(xItem + 8, w.y + 8);
+        l1.draw(w.canvas);
+        w.canvas.restore();
+        w.canvas.save();
+        w.canvas.translate(xDetail + 8, w.y + 8);
+        l2.draw(w.canvas);
+        w.canvas.restore();
+        w.canvas.drawText(amount, xAmount + colAmount - 8 - p.measureText(amount), w.y + 8 + p.getTextSize(), p);
+        Paint line = new Paint();
+        line.setColor(COLOR_LINE);
+        line.setStrokeWidth(0.8f);
+        w.canvas.drawLine(MARGIN, w.y + h, PAGE_W - MARGIN, w.y + h, line);
+        w.y += h;
+    }
+
+    // ---------- Tiện ích dựng trang ----------
+
+    private static class PageWriter {
+        final Context ctx;
+        final PdfDocument doc = new PdfDocument();
+        PdfDocument.Page page;
+        Canvas canvas;
+        int pageNo = 0;
+        float y;
+        Runnable onNewPage;
+
+        PageWriter(Context ctx) {
+            this.ctx = ctx;
+        }
+
+        void newPage() {
+            closePage();
+            page = doc.startPage(new PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, ++pageNo).create());
+            canvas = page.getCanvas();
+            y = MARGIN;
+        }
+
+        // Hết chỗ thì sang trang mới (và vẽ lại dòng tiêu đề bảng nếu có)
+        void ensure(float h) {
+            if (y + h > PAGE_H - MARGIN - 20) {
+                newPage();
+                if (onNewPage != null) onNewPage.run();
+            }
+        }
+
+        void block(String text, float x, int width, TextPaint p, Layout.Alignment align) {
+            StaticLayout l = layout(text, p, width, align);
+            ensure(l.getHeight());
+            canvas.save();
+            canvas.translate(x, y);
+            l.draw(canvas);
+            canvas.restore();
+            y += l.getHeight() + 3;
+        }
+
+        void infoRow(String label, String value, TextPaint labelPaint, TextPaint valuePaint) {
+            TextPaint lp = paint(10.5f, false, COLOR_MUTED);
+            StaticLayout lv = layout(value == null ? "" : value, valuePaint, PAGE_W - 2 * MARGIN - 90, Layout.Alignment.ALIGN_NORMAL);
+            ensure(lv.getHeight());
+            canvas.drawText(label, MARGIN, y + valuePaint.getTextSize(), lp);
+            canvas.save();
+            canvas.translate(MARGIN + 90, y);
+            lv.draw(canvas);
+            canvas.restore();
+            y += Math.max(lv.getHeight(), 14) + 5;
+        }
+
+        private void closePage() {
+            if (page == null) return;
+            TextPaint fp = paint(9f, false, COLOR_MUTED);
+            String t = ctx.getString(R.string.pdf_page, pageNo);
+            canvas.drawText(t, (PAGE_W - fp.measureText(t)) / 2f, PAGE_H - 22, fp);
+            doc.finishPage(page);
+            page = null;
+        }
+
+        void finish() {
+            closePage();
+        }
+    }
+
+    private static TextPaint paint(float size, boolean bold, int color) {
+        TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextSize(size);
+        p.setColor(color);
+        p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        return p;
+    }
+
+    private static StaticLayout layout(String text, TextPaint p, int width, Layout.Alignment align) {
+        String t = text == null ? "" : text;
+        return StaticLayout.Builder.obtain(t, 0, t.length(), p, Math.max(width, 1))
+                .setAlignment(align)
+                .setLineSpacing(0f, 1.1f)
+                .build();
+    }
+
+    private static String formatDate(String iso) {
+        if (iso == null) return "";
+        try {
+            Date d = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso);
+            return d != null ? new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(d) : iso;
+        } catch (Exception e) {
+            return iso;
+        }
+    }
+
+    // Ghi vào cache/pdf/ (dọn file cũ trước), trả về file
+    private static File write(Context context, PdfDocument document, String fileName) throws IOException {
+        PdfActions.cleanOld(context);
+        File file = new File(PdfActions.cacheDir(context), fileName);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            document.writeTo(out);
+        }
+        return file;
     }
 }

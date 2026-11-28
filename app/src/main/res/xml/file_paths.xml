@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider: chỉ chia sẻ file PDF tạm trong cache/pdf/ (Phần 4A) -->
+<paths>
+    <cache-path
+        name="pdf"
+        path="pdf/" />
+</paths>

@@ -17,7 +17,7 @@ import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.databinding.FragmentAdminInvoiceBinding;
 import com.example.manager_room.ui.user.InvoiceAdapter;
-import com.example.manager_room.util.PdfExporter;
+import com.example.manager_room.util.PdfActions;
 import com.google.android.material.tabs.TabLayout;
 
 import java.util.ArrayList;
@@ -28,6 +28,8 @@ public class AdminInvoiceFragment extends Fragment {
     private FragmentAdminInvoiceBinding binding;
     private AdminViewModel adminViewModel;
     private InvoiceAdapter invoiceAdapter;
+    // Phải khởi tạo ở field (registerForActivityResult trước khi fragment STARTED)
+    private final PdfActions pdfActions = new PdfActions(this);
     private List<Invoice> allInvoices = new ArrayList<>();
     private int tabIndex = 0;
 
@@ -46,9 +48,9 @@ public class AdminInvoiceFragment extends Fragment {
         invoiceAdapter = new InvoiceAdapter(new InvoiceAdapter.OnInvoiceClickListener() {
             @Override
             public void onExportPdf(Invoice invoice) {
-                PdfExporter.exportInvoiceToPdf(requireContext(), invoice,
-                        invoice.getRoomNumber() != null ? invoice.getRoomNumber() : "Phòng trọ",
-                        invoice.getTenantName() != null ? invoice.getTenantName() : "Khách thuê");
+                pdfActions.exportInvoice(invoice,
+                        invoice.getRoomNumber() != null ? invoice.getRoomNumber() : getString(R.string.pdf_default_room),
+                        invoice.getTenantName() != null ? invoice.getTenantName() : getString(R.string.pdf_default_tenant));
             }
 
             @Override

@@ -1,5 +1,7 @@
 package com.example.manager_room.ui.contract;
 
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -11,21 +13,25 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
-
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.data.repository.ContractRepository;
 import com.example.manager_room.databinding.ActivityContractBinding;
 import com.example.manager_room.databinding.ItemFormFieldBinding;
+import com.example.manager_room.ui.admin.ContractHistoryBinder;
+import com.example.manager_room.util.ContractDates;
 import com.example.manager_room.util.ContractTextBuilder;
 import com.example.manager_room.util.DialogUtils;
 import com.example.manager_room.util.LandlordInfo;
+import com.example.manager_room.util.PdfActions;
 import com.example.manager_room.util.PdfExporter;
+import com.example.manager_room.util.PdfFileNames;
 import com.example.manager_room.util.SessionManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -34,14 +40,28 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Xem một hợp đồng. Mở theo EXTRA_CONTRACT_ID (mọi hợp đồng, kể cả đã kết thúc) hoặc theo EXTRA_ROOM_ID
+ * (hợp đồng đang hiệu lực của phòng, cách mở cũ vẫn dùng được).
+ */
 public class ContractActivity extends AppCompatActivity {
     public static final String EXTRA_ROOM_ID = "roomId";
+    public static final String EXTRA_CONTRACT_ID = "contractId";
 
     private ActivityContractBinding binding;
     private ContractTextBuilder.Data data;
     private LandlordInfo landlord;
     private String roomId = "";
+    private String contractId = "";
     private boolean isAdmin;
+    // Phải khởi tạo ở field (registerForActivityResult trước khi STARTED)
+    private final PdfActions pdfActions = new PdfActions(this);
+
+    public static Intent intentFor(Context context, String contractId) {
+        Intent intent = new Intent(context, ContractActivity.class);
+        intent.putExtra(EXTRA_CONTRACT_ID, contractId);
+        return intent;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,12 +71,16 @@ public class ContractActivity extends AppCompatActivity {
 
         String extra = getIntent().getStringExtra(EXTRA_ROOM_ID);
         roomId = extra == null ? "" : extra;
+        String idExtra = getIntent().getStringExtra(EXTRA_CONTRACT_ID);
+        contractId = idExtra == null ? "" : idExtra;
         landlord = new LandlordInfo();
         isAdmin = "ADMIN".equals(new SessionManager(this).getRole());
 
+        binding.stateContract.setContentView(binding.contentContract);
+
         binding.toolbarContract.setNavigationOnClickListener(v -> finish());
         binding.toolbarContract.inflateMenu(R.menu.contract_menu);
-        binding.toolbarContract.getMenu().findItem(R.id.action_edit_contract).setVisible(isAdmin);
+        binding.toolbarContract.getMenu().findItem(R.id.action_edit_contract).setVisible(false);
         binding.toolbarContract.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.action_edit_contract) {
                 showEditContractDialog();
@@ -69,6 +93,12 @@ public class ContractActivity extends AppCompatActivity {
         binding.btnEditLandlord.setOnClickListener(v -> showLandlordDialog());
         binding.btnExportContract.setOnClickListener(v -> exportPdf());
 
+        start();
+    }
+
+    private void start() {
+        binding.stateContract.showLoading();
+        binding.barContract.setVisibility(View.GONE);
         // Tải thông tin chủ trọ trước, rồi tải hợp đồng
         landlord.load(this::loadContract);
     }
@@ -83,7 +113,7 @@ public class ContractActivity extends AppCompatActivity {
         // Người thuê chỉ được đọc hợp đồng của chính mình
         String tenantFilter = isAdmin ? null : (fu != null ? fu.getUid() : "");
 
-        ContractRepository.loadByRoom(roomId, tenantFilter, new ContractRepository.LoadCallback() {
+        ContractRepository.LoadCallback callback = new ContractRepository.LoadCallback() {
             @Override
             public void onLoaded(Contract contract, RentalRoom room, UserProfile tenant) {
                 if (gone()) return;
@@ -92,28 +122,88 @@ public class ContractActivity extends AppCompatActivity {
                 data.room = room;
                 data.tenantUser = tenant;
                 data.landlord = landlord;
+                binding.stateContract.showContent();
+                binding.barContract.setVisibility(View.VISIBLE);
                 render();
             }
 
             @Override
             public void onError(String message) {
                 if (gone()) return;
-                binding.tvContractBody.setText(message);
+                binding.barContract.setVisibility(View.GONE);
+                binding.stateContract.showErrorMessage(message, ContractActivity.this::start);
             }
-        });
+        };
+
+        if (!contractId.isEmpty()) {
+            ContractRepository.loadById(contractId, tenantFilter, callback);
+        } else {
+            ContractRepository.loadByRoom(roomId, tenantFilter, callback);
+        }
     }
 
+    // Vẽ lại phần tóm tắt, cảnh báo, quyết toán và nội dung hợp đồng
     private void render() {
+        Contract c = data.contract;
+        String status = c.getStatus() == null ? "" : c.getStatus();
+        boolean active = "ACTIVE".equals(status);
+
+        binding.tvContractRoom.setText(getString(R.string.ct_summary_room,
+                data.room.getRoomNumber() == null ? "" : data.room.getRoomNumber()));
+        ContractHistoryBinder.applyStatus(this, binding.tvContractStatus, status);
+        binding.tvContractPeriod.setText(getString(R.string.ct_summary_period,
+                ContractHistoryBinder.formatDate(c.getStartDate()), ContractHistoryBinder.formatDate(c.getEndDate())));
+        binding.tvContractMoney.setText(getString(R.string.ct_summary_money,
+                ContractHistoryBinder.money(c.getRentalPrice()), ContractHistoryBinder.money(c.getDeposit())));
+
+        // Cảnh báo sắp hết hạn (trong 30 ngày) hoặc quá hạn: chỉ hợp đồng đang hiệu lực
+        String warning = "";
+        if (active) {
+            Integer days = ContractDates.daysLeft(c.getEndDate());
+            String end = ContractHistoryBinder.formatDate(c.getEndDate());
+            if (days != null && days < 0) {
+                warning = getString(R.string.ct_expiry_overdue, -days, end);
+            } else if (days != null && days == 0) {
+                warning = getString(R.string.ct_expiry_today, end);
+            } else if (days != null && days <= ContractDates.EXPIRING_DAYS) {
+                warning = getString(R.string.ct_expiry_days, days, end);
+            }
+        }
+        binding.tvContractExpiry.setText(warning);
+        binding.tvContractExpiry.setVisibility(warning.isEmpty() ? View.GONE : View.VISIBLE);
+
+        // Hợp đồng đã kết thúc: bản quyết toán cọc + ghi chú "dùng thông tin hiện tại"
+        binding.cardContractSettle.setVisibility(active ? View.GONE : View.VISIBLE);
+        if (!active) {
+            StringBuilder sb = new StringBuilder();
+            String ended = c.getEndedAt();
+            if (ended != null && !ended.isEmpty()) {
+                sb.append(getString(R.string.ct_settle_ended, ContractHistoryBinder.formatDate(ended))).append('\n');
+            }
+            String settle = ContractHistoryBinder.settlementText(this, c);
+            sb.append(settle.isEmpty() ? getString(R.string.ct_settle_none) : settle);
+            binding.tvContractSettle.setText(sb.toString());
+        }
+
+        // Chỉ sửa được hợp đồng đang hiệu lực
+        binding.toolbarContract.getMenu().findItem(R.id.action_edit_contract).setVisible(isAdmin && active);
+
         binding.tvContractBody.setText(ContractTextBuilder.build(data));
     }
 
     private void exportPdf() {
         if (data == null) {
-            Toast.makeText(this, "Chưa có dữ liệu hợp đồng!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.ct_no_data, Toast.LENGTH_SHORT).show();
             return;
         }
-        PdfExporter.exportContractToPdf(this, ContractTextBuilder.build(data),
-                "HopDong_Phong_" + data.room.getRoomNumber() + ".pdf");
+        String name = PdfFileNames.contract(data.room.getRoomNumber(), data.contract.getStartDate());
+        try {
+            File file = PdfExporter.exportContractToPdf(this, ContractTextBuilder.build(data), name);
+            pdfActions.show(file);
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.pdf_error,
+                    e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()), Toast.LENGTH_LONG).show();
+        }
     }
 
     private LinearLayout newContainer() {
@@ -128,9 +218,10 @@ public class ContractActivity extends AppCompatActivity {
         String[] keys = {LandlordInfo.NAME, LandlordInfo.CCCD, LandlordInfo.PHONE, LandlordInfo.ADDRESS,
                 LandlordInfo.PROPERTY, LandlordInfo.PAY_DAY, LandlordInfo.ELEC, LandlordInfo.WATER,
                 LandlordInfo.SERVICE};
-        String[] labels = {"Họ tên chủ trọ (Bên A)", "Số CCCD của chủ trọ", "Số điện thoại",
-                "Địa chỉ thường trú / liên hệ", "Địa chỉ nhà trọ", "Ngày thanh toán hằng tháng (1-31)",
-                "Đơn giá điện (đồng/kWh)", "Đơn giá nước (đồng/m³)",
+        String[] labels = {getString(R.string.ct_ll_name), getString(R.string.ct_ll_cccd),
+                getString(R.string.ct_ll_phone), getString(R.string.ct_ll_address),
+                getString(R.string.ct_ll_property), getString(R.string.ct_ll_pay_day),
+                getString(R.string.ct_ll_elec), getString(R.string.ct_ll_water),
                 getString(R.string.landlord_service_fee_label)};
         int[] types = {InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE,
@@ -153,9 +244,9 @@ public class ContractActivity extends AppCompatActivity {
         }
 
         DialogUtils.showForm(new MaterialAlertDialogBuilder(this)
-                .setTitle("Thông tin chủ trọ & khu trọ")
+                .setTitle(R.string.ct_ll_title)
                 .setView(scroll)
-                .setPositiveButton("Lưu", (dialog, which) -> {
+                .setPositiveButton(R.string.action_save, (dialog, which) -> {
                     Map<String, String> newValues = new HashMap<>();
                     for (int i = 0; i < keys.length; i++) {
                         newValues.put(keys[i], fields.get(i).etFieldValue.getText().toString().trim());
@@ -165,7 +256,7 @@ public class ContractActivity extends AppCompatActivity {
                         public void onSuccess() {
                             if (gone()) return;
                             if (data != null) render();
-                            Toast.makeText(ContractActivity.this, "Đã lưu thông tin chủ trọ!", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(ContractActivity.this, R.string.ct_ll_saved, Toast.LENGTH_SHORT).show();
                         }
 
                         @Override
@@ -175,17 +266,17 @@ public class ContractActivity extends AppCompatActivity {
                         }
                     });
                 })
-                .setNegativeButton("Hủy", null));
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private void showEditContractDialog() {
         if (data == null) {
-            Toast.makeText(this, "Chưa có dữ liệu hợp đồng!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.ct_no_data, Toast.LENGTH_SHORT).show();
             return;
         }
         Contract c = data.contract;
-        String[] labels = {"Giá thuê (VNĐ/tháng)", "Tiền cọc (VNĐ)",
-                "Ngày kết thúc (yyyy-MM-dd)", "Thỏa thuận khác (Điều 9)"};
+        String[] labels = {getString(R.string.ct_edit_price), getString(R.string.ct_edit_deposit),
+                getString(R.string.ct_edit_end), getString(R.string.ct_edit_terms)};
         int[] types = {InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER,
                 InputType.TYPE_CLASS_TEXT,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE};
@@ -208,10 +299,10 @@ public class ContractActivity extends AppCompatActivity {
         }
 
         DialogUtils.showForm(new MaterialAlertDialogBuilder(this)
-                .setTitle("Sửa hợp đồng")
+                .setTitle(R.string.ct_edit_title)
                 .setView(scroll)
-                .setPositiveButton("Lưu", (d, w) -> saveContract(fields))
-                .setNegativeButton("Hủy", null));
+                .setPositiveButton(R.string.action_save, (d, w) -> saveContract(fields))
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private void saveContract(List<ItemFormFieldBinding> fields) {
@@ -225,11 +316,11 @@ public class ContractActivity extends AppCompatActivity {
             price = Double.parseDouble(priceStr);
             deposit = Double.parseDouble(depositStr);
         } catch (NumberFormatException e) {
-            Toast.makeText(this, "Giá thuê hoặc tiền cọc không hợp lệ!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.ct_err_money, Toast.LENGTH_SHORT).show();
             return;
         }
         if (price <= 0 || deposit < 0) {
-            Toast.makeText(this, "Giá thuê phải lớn hơn 0 và tiền cọc không âm!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.ct_err_money_range, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -239,11 +330,11 @@ public class ContractActivity extends AppCompatActivity {
             Date end = sdf.parse(endDate);
             Date start = sdf.parse(data.contract.getStartDate());
             if (end == null || start == null || !end.after(start)) {
-                Toast.makeText(this, "Ngày kết thúc phải sau ngày bắt đầu!", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.ct_err_end_after, Toast.LENGTH_SHORT).show();
                 return;
             }
         } catch (Exception e) {
-            Toast.makeText(this, "Ngày kết thúc không hợp lệ (định dạng yyyy-MM-dd)!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.ct_err_end_format, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -257,13 +348,14 @@ public class ContractActivity extends AppCompatActivity {
                 c.setEndDate(endDate);
                 c.setTerms(terms);
                 render();
-                Toast.makeText(ContractActivity.this, "Đã cập nhật hợp đồng!", Toast.LENGTH_SHORT).show();
+                Toast.makeText(ContractActivity.this, R.string.ct_updated, Toast.LENGTH_SHORT).show();
             }
 
             @Override
             public void onError(String message) {
                 if (gone()) return;
-                Toast.makeText(ContractActivity.this, "Lỗi cập nhật hợp đồng: " + message, Toast.LENGTH_SHORT).show();
+                Toast.makeText(ContractActivity.this, getString(R.string.ct_update_error, message),
+                        Toast.LENGTH_SHORT).show();
             }
         });
     }

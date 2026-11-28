@@ -1,5 +1,6 @@
 package com.example.manager_room.data.repository;
 
+import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.data.entity.RentalRoom;
@@ -19,4 +20,8 @@ public class Sorters {
 
     public static final Comparator<MeterReading> READINGS_NEWEST_FIRST = (a, b) ->
             Integer.compare(b.getYear() * 100 + b.getMonth(), a.getYear() * 100 + a.getMonth());
+
+    // Ngày bắt đầu mới nhất trước
+    public static final Comparator<Contract> CONTRACTS_NEWEST_FIRST = (a, b) ->
+            String.valueOf(b.getStartDate()).compareTo(String.valueOf(a.getStartDate()));
 }

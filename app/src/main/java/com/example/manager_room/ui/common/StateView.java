@@ -91,6 +91,19 @@ public class StateView extends FrameLayout {
         show();
     }
 
+    // Lỗi kèm nội dung thông báo tự chọn (ví dụ lỗi nghiệp vụ không đi qua LoadState); retry = null thì ẩn nút "Thử lại"
+    public void showErrorMessage(@NonNull CharSequence text, @Nullable Runnable retry) {
+        progress.setVisibility(GONE);
+        icon.setImageResource(R.drawable.ic_alert_triangle);
+        icon.setVisibility(VISIBLE);
+        title.setText(R.string.state_error_title);
+        title.setVisibility(VISIBLE);
+        message.setText(text);
+        action.setVisibility(retry != null ? VISIBLE : GONE);
+        action.setOnClickListener(retry != null ? v -> retry.run() : null);
+        show();
+    }
+
     public void showContent() {
         setVisibility(GONE);
         if (content != null) content.setVisibility(VISIBLE);

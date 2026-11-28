@@ -20,6 +20,7 @@ import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentAdminTenantDetailBinding;
+import com.example.manager_room.ui.contract.ContractActivity;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -165,7 +166,9 @@ public class AdminTenantDetailFragment extends Fragment {
             return;
         }
         binding.tvTenantHistoryMsg.setVisibility(View.GONE);
-        ContractHistoryBinder.render(binding.llTenantHistory, contracts, true);
+        ContractHistoryBinder.render(binding.llTenantHistory, contracts, true, c -> {
+            if (alive()) startActivity(ContractActivity.intentFor(requireContext(), c.getId()));
+        });
     }
 
     private void bindCurrent(Contract c) {

@@ -356,7 +356,9 @@ public class AdminRoomDetailFragment extends Fragment {
             return;
         }
         binding.tvHistoryMsg.setVisibility(View.GONE);
-        ContractHistoryBinder.render(binding.llHistory, contracts, false);
+        ContractHistoryBinder.render(binding.llHistory, contracts, false, c -> {
+            if (alive()) startActivity(ContractActivity.intentFor(requireContext(), c.getId()));
+        });
     }
 
     // ---------- Bảo trì ----------

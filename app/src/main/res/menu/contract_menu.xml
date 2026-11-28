@@ -4,6 +4,6 @@
     <item
         android:id="@+id/action_edit_contract"
         android:icon="@drawable/ic_edit"
-        android:title="Sửa hợp đồng"
+        android:title="@string/ct_edit_title"
         app:showAsAction="always" />
 </menu>

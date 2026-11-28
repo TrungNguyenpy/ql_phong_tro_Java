@@ -37,6 +37,7 @@ public class UserViewModel extends AndroidViewModel {
     private final FirestoreDocLiveData<UserProfile> currentUser;
     private final LiveData<Contract> activeContract;
     private final FirestoreListLiveData<Invoice> myInvoices;
+    private final FirestoreListLiveData<Contract> myContracts;
 
     public interface UpdateCallback {
         void onSuccess();
@@ -57,9 +58,9 @@ public class UserViewModel extends AndroidViewModel {
 
         currentUser = new FirestoreDocLiveData<UserProfile>(db.collection("users").document(docId), UserProfile::fromDoc);
 
-        LiveData<List<Contract>> myContracts = new FirestoreListLiveData<Contract>(
+        myContracts = new FirestoreListLiveData<Contract>(
                 db.collection("contracts").whereEqualTo("tenantId", uid),
-                d -> d.toObject(Contract.class), null);
+                d -> d.toObject(Contract.class), Sorters.CONTRACTS_NEWEST_FIRST);
         activeContract = Transformations.map(myContracts, list -> {
             for (Contract c : list) if ("ACTIVE".equals(c.getStatus())) return c;
             return null;
@@ -79,6 +80,13 @@ public class UserViewModel extends AndroidViewModel {
     public void retryCurrentUser() { currentUser.retry(); }
 
     public LiveData<Contract> getActiveContract() { return activeContract; }
+
+    // Mọi hợp đồng của người thuê (đang hiệu lực, hết hạn, đã chấm dứt), mới nhất trước
+    public LiveData<List<Contract>> getMyContracts() { return myContracts; }
+
+    public LiveData<LoadState> getMyContractsState() { return myContracts.getState(); }
+
+    public void retryMyContracts() { myContracts.retry(); }
 
     public LiveData<List<Invoice>> getMyInvoices() { return myInvoices; }
 

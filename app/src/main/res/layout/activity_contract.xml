@@ -11,68 +11,218 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         android:background="@color/bg_light"
+        app:navigationContentDescription="@string/ct_back"
         app:navigationIcon="@drawable/ic_arrow_back"
         app:navigationIconTint="@color/text_primary"
-        app:title="Hợp đồng thuê phòng"
+        app:title="@string/ct_title"
         app:titleTextColor="@color/text_primary" />
 
-    <ScrollView
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:padding="16dp"
-        android:clipToPadding="false">
+        android:layout_weight="1">
 
-        <com.google.android.material.card.MaterialCardView
-            style="@style/Widget.Custom.CardStat"
+        <com.example.manager_room.ui.common.MaxWidthFrameLayout
+            android:id="@+id/contentContract"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:cardCornerRadius="8dp">
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal"
+            android:visibility="gone"
+            app:contentMaxWidth="@dimen/content_max_width">
 
-            <TextView
-                android:id="@+id/tvContractBody"
+            <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="serif"
-                android:lineSpacingMultiplier="1.2"
-                android:padding="20dp"
-                android:text="Đang tải hợp đồng..."
-                android:textColor="@color/text_primary"
-                android:textIsSelectable="true"
-                android:textSize="14sp" />
-        </com.google.android.material.card.MaterialCardView>
-    </ScrollView>
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:padding="@dimen/screen_padding">
 
-    <LinearLayout
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- Tóm tắt hợp đồng -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.Custom.CardStat"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:cardCornerRadius="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="@dimen/space_m">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tvContractRoom"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:textAppearance="@style/TextAppearance.App.Title"
+                                    android:textColor="@color/text_primary" />
+
+                                <TextView
+                                    android:id="@+id/tvContractStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="@dimen/space_s"
+                                    android:background="@drawable/bg_badge_status"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="4dp"
+                                    android:textAppearance="@style/TextAppearance.App.Caption"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvContractPeriod"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:textAppearance="@style/TextAppearance.App.Body"
+                                android:textColor="@color/text_primary" />
+
+                            <TextView
+                                android:id="@+id/tvContractMoney"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:textAppearance="@style/TextAppearance.App.Label"
+                                android:textColor="@color/text_secondary" />
+
+                            <!-- Cảnh báo sắp hết hạn / quá hạn (chỉ hợp đồng đang hiệu lực) -->
+                            <TextView
+                                android:id="@+id/tvContractExpiry"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_s"
+                                android:background="@drawable/bg_rounded_sq_12"
+                                android:backgroundTint="@color/status_warning_bg"
+                                android:padding="12dp"
+                                android:textAppearance="@style/TextAppearance.App.Label"
+                                android:textColor="@color/status_warning"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Quyết toán tiền cọc (hợp đồng đã kết thúc) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardContractSettle"
+                        style="@style/Widget.Custom.CardStat"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_s"
+                        android:visibility="gone"
+                        app:cardCornerRadius="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="@dimen/space_m">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/ct_settle_title"
+                                android:textAppearance="@style/TextAppearance.App.Subtitle"
+                                android:textColor="@color/text_primary" />
+
+                            <TextView
+                                android:id="@+id/tvContractSettle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:lineSpacingExtra="2dp"
+                                android:textAppearance="@style/TextAppearance.App.Body"
+                                android:textColor="@color/text_primary" />
+
+                            <TextView
+                                android:id="@+id/tvContractLiveNote"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_s"
+                                android:text="@string/ct_live_note"
+                                android:textAppearance="@style/TextAppearance.App.Caption"
+                                android:textColor="@color/text_secondary" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Nội dung hợp đồng -->
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.Custom.CardStat"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_s"
+                        app:cardCornerRadius="8dp">
+
+                        <TextView
+                            android:id="@+id/tvContractBody"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="serif"
+                            android:lineSpacingMultiplier="1.2"
+                            android:padding="20dp"
+                            android:textColor="@color/text_primary"
+                            android:textIsSelectable="true"
+                            android:textSize="14sp" />
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+            </ScrollView>
+        </com.example.manager_room.ui.common.MaxWidthFrameLayout>
+
+        <com.example.manager_room.ui.common.StateView
+            android:id="@+id/stateContract"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+
+    <com.example.manager_room.ui.common.MaxWidthFrameLayout
+        android:id="@+id/barContract"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bg_light"
-        android:orientation="horizontal"
-        android:padding="16dp">
+        android:layout_gravity="center_horizontal"
+        android:visibility="gone"
+        app:contentMaxWidth="@dimen/content_max_width">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnEditLandlord"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="52dp"
-            android:text="Thông tin chủ trọ"
-            android:textColor="@color/primary_slate_blue"
-            android:textStyle="bold"
-            android:visibility="gone"
-            app:cornerRadius="16dp"
-            app:strokeColor="@color/stroke_light" />
+            android:background="@color/bg_light"
+            android:orientation="horizontal"
+            android:padding="@dimen/space_m">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnExportContract"
-            style="@style/Widget.App.Button"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Xuất PDF" />
-    </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnEditLandlord"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_s"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="52dp"
+                android:text="@string/ct_btn_landlord"
+                android:textColor="@color/primary_slate_blue"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:cornerRadius="16dp"
+                app:strokeColor="@color/stroke_light" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnExportContract"
+                style="@style/Widget.App.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/ct_btn_export" />
+        </LinearLayout>
+    </com.example.manager_room.ui.common.MaxWidthFrameLayout>
 </LinearLayout>

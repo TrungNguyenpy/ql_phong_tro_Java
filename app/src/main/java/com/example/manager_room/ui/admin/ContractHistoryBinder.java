@@ -2,9 +2,11 @@ package com.example.manager_room.ui.admin;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
 
@@ -25,6 +27,16 @@ public class ContractHistoryBinder {
 
     // titleIsRoom = true: tiêu đề là "Phòng X" (lịch sử của người thuê); false: tên người thuê (lịch sử của phòng)
     public static void render(ViewGroup container, List<Contract> contracts, boolean titleIsRoom) {
+        render(container, contracts, titleIsRoom, null);
+    }
+
+    // Bấm vào một dòng hợp đồng (listener != null) để xem nội dung hợp đồng (Phần 4A)
+    public interface OnContractClick {
+        void onClick(Contract contract);
+    }
+
+    public static void render(ViewGroup container, List<Contract> contracts, boolean titleIsRoom,
+                              OnContractClick listener) {
         Context ctx = container.getContext();
         LayoutInflater inflater = LayoutInflater.from(ctx);
         container.removeAllViews();
@@ -36,11 +48,12 @@ public class ContractHistoryBinder {
                 container.addView(divider, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
             }
             first = false;
-            container.addView(bindItem(ctx, inflater, container, c, titleIsRoom));
+            container.addView(bindItem(ctx, inflater, container, c, titleIsRoom, listener));
         }
     }
 
-    private static View bindItem(Context ctx, LayoutInflater inflater, ViewGroup parent, Contract c, boolean titleIsRoom) {
+    private static View bindItem(Context ctx, LayoutInflater inflater, ViewGroup parent, Contract c,
+                                 boolean titleIsRoom, OnContractClick listener) {
         ItemRoomContractBinding item = ItemRoomContractBinding.inflate(inflater, parent, false);
 
         String title;
@@ -72,28 +85,20 @@ public class ContractHistoryBinder {
             item.tvHistSettle.setVisibility(View.VISIBLE);
         }
 
-        int textRes, colorRes, bgRes;
-        if (active) {
-            textRes = R.string.rd_contract_status_active;
-            colorRes = R.color.status_green;
-            bgRes = R.color.status_green_bg;
-        } else if ("EXPIRED".equals(st)) {
-            textRes = R.string.rd_contract_status_expired;
-            colorRes = R.color.status_warning;
-            bgRes = R.color.status_warning_bg;
-        } else {
-            textRes = R.string.rd_contract_status_terminated;
-            colorRes = R.color.text_secondary;
-            bgRes = R.color.tonal_btn_bg;
+        applyStatus(ctx, item.tvHistStatus, st);
+
+        if (listener != null) {
+            TypedValue tv = new TypedValue();
+            if (ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+                item.getRoot().setBackgroundResource(tv.resourceId);
+            }
+            item.getRoot().setOnClickListener(v -> listener.onClick(c));
         }
-        item.tvHistStatus.setText(textRes);
-        item.tvHistStatus.setTextColor(ContextCompat.getColor(ctx, colorRes));
-        item.tvHistStatus.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(ctx, bgRes)));
         return item.getRoot();
     }
 
     // Chỉ hiện khi hợp đồng có ghi quyết toán (hợp đồng trả phòng trước Phần 3B không có thì bỏ qua)
-    private static String settlementText(Context ctx, Contract c) {
+    public static String settlementText(Context ctx, Contract c) {
         double refund = c.getDepositRefund();
         double deductions = c.getDeductions();
         String note = c.getSettlementNote() == null ? "" : c.getSettlementNote().trim();
@@ -122,5 +127,26 @@ public class ContractHistoryBinder {
         } catch (Exception e) {
             return iso;
         }
+    }
+
+    // Huy hiệu trạng thái hợp đồng (đang hiệu lực / hết hạn / đã chấm dứt), dùng chung với màn xem hợp đồng
+    public static void applyStatus(Context ctx, TextView badge, String status) {
+        int textRes, colorRes, bgRes;
+        if ("ACTIVE".equals(status)) {
+            textRes = R.string.rd_contract_status_active;
+            colorRes = R.color.status_green;
+            bgRes = R.color.status_green_bg;
+        } else if ("EXPIRED".equals(status)) {
+            textRes = R.string.rd_contract_status_expired;
+            colorRes = R.color.status_warning;
+            bgRes = R.color.status_warning_bg;
+        } else {
+            textRes = R.string.rd_contract_status_terminated;
+            colorRes = R.color.text_secondary;
+            bgRes = R.color.tonal_btn_bg;
+        }
+        badge.setText(textRes);
+        badge.setTextColor(ContextCompat.getColor(ctx, colorRes));
+        badge.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(ctx, bgRes)));
     }
 }

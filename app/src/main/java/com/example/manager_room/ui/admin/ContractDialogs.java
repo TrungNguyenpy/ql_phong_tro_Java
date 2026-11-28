@@ -246,9 +246,18 @@ public class ContractDialogs {
         b.llMoNoInvoice.setVisibility(info.hasCurrentInvoice ? View.GONE : View.VISIBLE);
 
         Runnable refresh = () -> {
-            double ded = parseMoney(b.etMoDeductions.getText().toString());
-            double applied = b.cbMoApplyUnpaid.isChecked() ? info.unpaidTotal : 0;
-            double refund = contract.getDeposit() - applied - (Double.isNaN(ded) ? 0 : ded);
+            double refund = moveOutRefund(contract, info, b.cbMoApplyUnpaid.isChecked(),
+                    b.etMoDeductions.getText().toString());
+            // Cảnh báo: tổng khoản trừ (hóa đơn chưa thu + khấu trừ khác) vượt tiền cọc
+            if (refund < 0) {
+                b.tvMoWarning.setText(ctx.getString(R.string.mo_warn_over_deposit,
+                        ContractHistoryBinder.money(contract.getDeposit() - refund),
+                        ContractHistoryBinder.money(contract.getDeposit()),
+                        ContractHistoryBinder.money(-refund)));
+                b.tvMoWarning.setVisibility(View.VISIBLE);
+            } else {
+                b.tvMoWarning.setVisibility(View.GONE);
+            }
             StringBuilder sb = new StringBuilder(refund >= 0
                     ? ctx.getString(R.string.mo_result_refund, ContractHistoryBinder.money(refund))
                     : ctx.getString(R.string.mo_result_owed, ContractHistoryBinder.money(-refund)));
@@ -288,25 +297,49 @@ public class ContractDialogs {
                 b.tilMoDeductions.setError(ctx.getString(R.string.mo_err_deductions));
                 return;
             }
-            v.setEnabled(false);
-            boolean apply = b.cbMoApplyUnpaid.getVisibility() == View.VISIBLE && b.cbMoApplyUnpaid.isChecked();
-            vm.terminateContract(contract.getRoomId(), contract.getId(), ded,
-                    b.etMoNote.getText().toString(), apply, info.unpaidInvoiceIds,
-                    new AdminViewModel.ActionCallback() {
-                        @Override
-                        public void onSuccess() {
-                            dialog.dismiss();
-                            toast(fragment, ctx.getString(R.string.move_out_done));
-                            if (onDone != null && fragment.isAdded()) onDone.run();
-                        }
+            final boolean apply = b.cbMoApplyUnpaid.getVisibility() == View.VISIBLE && b.cbMoApplyUnpaid.isChecked();
+            final String note = b.etMoNote.getText().toString();
+            Runnable go = () -> {
+                v.setEnabled(false);
+                vm.terminateContract(contract.getRoomId(), contract.getId(), ded,
+                        note, apply, info.unpaidInvoiceIds,
+                        new AdminViewModel.ActionCallback() {
+                            @Override
+                            public void onSuccess() {
+                                dialog.dismiss();
+                                toast(fragment, ctx.getString(R.string.move_out_done));
+                                if (onDone != null && fragment.isAdded()) onDone.run();
+                            }
 
-                        @Override
-                        public void onError(String error) {
-                            v.setEnabled(true);
-                            toast(fragment, error);
-                        }
-                    });
+                            @Override
+                            public void onError(String error) {
+                                v.setEnabled(true);
+                                toast(fragment, error);
+                            }
+                        });
+            };
+
+            // Khoản trừ vượt tiền cọc (hoàn cọc âm): hỏi lại trước khi trả phòng (không chặn cứng)
+            double refund = moveOutRefund(contract, info, apply, b.etMoDeductions.getText().toString());
+            if (refund < 0) {
+                new MaterialAlertDialogBuilder(ctx)
+                        .setTitle(R.string.mo_confirm_owed_title)
+                        .setMessage(ctx.getString(R.string.mo_confirm_owed_msg, ContractHistoryBinder.money(-refund)))
+                        .setPositiveButton(R.string.mo_confirm_owed_yes, (d, w) -> go.run())
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show();
+            } else {
+                go.run();
+            }
         });
+    }
+
+    // Hoàn cọc = cọc - hóa đơn chưa thu được trừ vào cọc - khấu trừ khác (âm = người thuê còn thiếu)
+    private static double moveOutRefund(Contract contract, AdminViewModel.MoveOutInfo info,
+                                        boolean applyUnpaid, String deductionsText) {
+        double ded = parseMoney(deductionsText);
+        double applied = applyUnpaid ? info.unpaidTotal : 0;
+        return contract.getDeposit() - applied - (Double.isNaN(ded) ? 0 : ded);
     }
 
     // Rỗng = 0; số không hợp lệ = NaN
