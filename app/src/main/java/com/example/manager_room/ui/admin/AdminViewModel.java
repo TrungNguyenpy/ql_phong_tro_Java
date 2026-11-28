@@ -16,6 +16,7 @@ import com.example.manager_room.data.repository.ContractRepository;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
+import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.util.MeterUsage;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
@@ -257,9 +258,10 @@ public class AdminViewModel extends AndroidViewModel {
                     Invoice inv = d.toObject(Invoice.class);
                     if (inv == null) continue;
                     if (inv.getMonth() == month && inv.getYear() == year) info.hasCurrentInvoice = true;
-                    if (!inv.isPaid()) {
+                    long owed = InvoiceCalculator.remaining(inv);   // còn nợ (đã trừ phần thu một phần)
+                    if (owed > 0) {
                         info.unpaidCount++;
-                        info.unpaidTotal += inv.getTotalAmount();
+                        info.unpaidTotal += owed;
                         info.unpaidInvoiceIds.add(d.getId());
                     }
                 }
@@ -303,6 +305,7 @@ public class AdminViewModel extends AndroidViewModel {
 
                     double applied = 0;
                     List<DocumentReference> toPay = new ArrayList<>();
+                    List<Long> toPayTotals = new ArrayList<>();
                     if (applyUnpaidToDeposit && unpaidInvoiceIds != null) {
                         for (String id : unpaidInvoiceIds) {
                             DocumentReference ref = db.collection("invoices").document(id);
@@ -310,8 +313,15 @@ public class AdminViewModel extends AndroidViewModel {
                             if (inv.exists() && !Boolean.TRUE.equals(inv.getBoolean("paid"))
                                     && contractId.equals(inv.getString("contractId"))) {
                                 Double total = inv.getDouble("totalAmount");
-                                applied += total == null ? 0 : total;
-                                toPay.add(ref);
+                                Double paidAmt = inv.getDouble("paidAmount");
+                                double tt = total == null ? 0 : total;
+                                // Trừ vào cọc theo số CÒN NỢ (đã trừ phần người thuê thu một phần)
+                                long owed = InvoiceCalculator.remaining(false, paidAmt == null ? 0 : paidAmt, tt);
+                                if (owed > 0) {
+                                    applied += owed;
+                                    toPay.add(ref);
+                                    toPayTotals.add(InvoiceCalculator.total(tt));
+                                }
                             }
                         }
                     }
@@ -326,7 +336,13 @@ public class AdminViewModel extends AndroidViewModel {
                     updates.put("depositRefund", deposit - applied - deductions);
                     updates.put("settlementNote", cleanNote);
                     tx.update(contractRef, updates);
-                    for (DocumentReference ref : toPay) tx.update(ref, "paid", true);
+                    for (int i = 0; i < toPay.size(); i++) {
+                        // Đã thu đủ bằng khoản trừ cọc: ghi hình thức DEPOSIT (không hoàn tác được)
+                        tx.update(toPay.get(i), "paid", true,
+                                "paidAmount", toPayTotals.get(i),
+                                "paidAt", today,
+                                "payMethod", InvoiceCalculator.METHOD_DEPOSIT);
+                    }
                     tx.update(roomRef, "status", "AVAILABLE");
                     return null;
                 }).addOnSuccessListener(v -> callback.onSuccess())
@@ -515,13 +531,15 @@ public class AdminViewModel extends AndroidViewModel {
     }
 
     // ---------- Hóa đơn ----------
-    // Lập hóa đơn cho đúng kỳ (month/year) đã chọn, dùng chỉ số điện nước của chính kỳ đó
+    // Lập hóa đơn cho đúng kỳ (month/year) đã chọn, dùng chỉ số điện nước của chính kỳ đó.
+    // Tiền tính bằng InvoiceCalculator (làm tròn từng khoản đến đồng). Hóa đơn đã có tiền thu
+    // (đã thu đủ hoặc thu một phần) bị khóa: phải hoàn tác thu trước khi lập lại.
     public void createOrUpdateInvoice(String roomId, int month, int year, double electricRate,
                                       double waterRate, double serviceFee, SaveCallback callback) {
         Calendar now = Calendar.getInstance();
         final int periodKey = year * 100 + month;
         if (periodKey > now.get(Calendar.YEAR) * 100 + now.get(Calendar.MONTH) + 1) {
-            callback.onError("Không thể lập hóa đơn cho tháng trong tương lai!");
+            callback.onError(str(R.string.inv_err_future_period));
             return;
         }
         Task<QuerySnapshot> contractTask = activeContractQuery(roomId).get();
@@ -534,46 +552,43 @@ public class AdminViewModel extends AndroidViewModel {
             RentalRoom room = ((DocumentSnapshot) results.get(2)).toObject(RentalRoom.class);
 
             if (contractSnap.isEmpty()) {
-                callback.onError("Phòng này hiện chưa có hợp đồng thuê!");
+                callback.onError(str(R.string.inv_err_no_contract));
                 return;
             }
             MeterReading latest = readingForPeriod(readingSnap, month, year);
             if (latest == null) {
-                callback.onError("Chưa ghi điện nước kỳ " + month + "/" + year
-                        + "! Hãy ghi chỉ số ở tab Điện nước trước.");
+                callback.onError(str(R.string.inv_err_no_reading, month, year));
                 return;
             }
             if (room == null) {
-                callback.onError("Không tìm thấy phòng!");
+                callback.onError(str(R.string.inv_err_room_missing));
                 return;
             }
 
             final Contract contract = contractSnap.getDocuments().get(0).toObject(Contract.class);
             if (contract == null) {
-                callback.onError("Không đọc được hợp đồng của phòng!");
+                callback.onError(str(R.string.inv_err_contract_unreadable));
                 return;
             }
             // Kỳ phải nằm sau tháng bắt đầu hợp đồng
             int startKey = periodKeyOf(contract.getStartDate());
             if (startKey > 0 && periodKey < startKey) {
-                callback.onError("Kỳ " + month + "/" + year + " nằm trước ngày bắt đầu hợp đồng hiện tại ("
-                        + contract.getStartDate() + ")!");
+                callback.onError(str(R.string.inv_err_before_contract, month, year, contract.getStartDate()));
                 return;
             }
             // Số liệu của kỳ phải thuộc đúng người thuê của hợp đồng này
             String readingTenant = latest.getTenantId();
             if (readingTenant != null && !readingTenant.isEmpty()
                     && !readingTenant.equals(contract.getTenantId())) {
-                callback.onError("Chỉ số điện nước kỳ " + month + "/" + year
-                        + " thuộc người thuê khác, không thể lập hóa đơn cho hợp đồng hiện tại!");
+                callback.onError(str(R.string.inv_err_other_tenant, month, year));
                 return;
             }
             // Tiền phòng theo giá hợp đồng; hợp đồng lỗi (giá <= 0) thì dùng giá phòng
-            final double roomAmount = contract.getRentalPrice() > 0 ? contract.getRentalPrice() : room.getPrice();
-            final double elecAmount = MeterUsage.electric(latest) * electricRate;
-            final double waterAmount = MeterUsage.water(latest) * waterRate;
-            final double total = roomAmount + elecAmount + waterAmount + serviceFee;
-            final String createdDate = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
+            final double roomPrice = contract.getRentalPrice() > 0 ? contract.getRentalPrice() : room.getPrice();
+            final InvoiceCalculator.Amounts amounts = InvoiceCalculator.compute(roomPrice,
+                    MeterUsage.electric(latest), electricRate,
+                    MeterUsage.water(latest), waterRate, serviceFee);
+            final String createdDate = InvoiceCalculator.today();
             final String readingId = latest.getId();
             final String roomNumber = room.getRoomNumber();
 
@@ -584,23 +599,24 @@ public class AdminViewModel extends AndroidViewModel {
                     .limit(1).get().addOnSuccessListener(existing -> {
                         if (!existing.isEmpty()) {
                             DocumentSnapshot oldInvoice = existing.getDocuments().get(0);
-                            if (Boolean.TRUE.equals(oldInvoice.getBoolean("paid"))) {
-                                callback.onError("Hóa đơn tháng " + month + "/" + year
-                                        + " đã thu tiền, không thể tạo lại!");
+                            Double oldPaidAmount = oldInvoice.getDouble("paidAmount");
+                            if (Boolean.TRUE.equals(oldInvoice.getBoolean("paid"))
+                                    || (oldPaidAmount != null && oldPaidAmount > 0)) {
+                                callback.onError(str(R.string.inv_err_has_payment, month, year));
                                 return;
                             }
                             Map<String, Object> updates = new HashMap<>();
                             updates.put("meterReadingId", readingId);
                             updates.put("roomNumber", roomNumber);
-                            updates.put("roomAmount", roomAmount);
-                            updates.put("electricityAmount", elecAmount);
-                            updates.put("waterAmount", waterAmount);
-                            updates.put("serviceAmount", serviceFee);
-                            updates.put("totalAmount", total);
+                            updates.put("roomAmount", (double) amounts.room);
+                            updates.put("electricityAmount", (double) amounts.electricity);
+                            updates.put("waterAmount", (double) amounts.water);
+                            updates.put("serviceAmount", (double) amounts.service);
+                            updates.put("totalAmount", (double) amounts.total);
                             updates.put("createdDate", createdDate);
                             existing.getDocuments().get(0).getReference().update(updates)
                                     .addOnSuccessListener(v -> callback.onSuccess(
-                                            "Đã cập nhật lại hóa đơn Tháng " + month + "/" + year))
+                                            str(R.string.inv_msg_updated, month, year)))
                                     .addOnFailureListener(e -> callback.onError(errorText(e)));
                         } else {
                             Invoice inv = new Invoice();
@@ -612,30 +628,118 @@ public class AdminViewModel extends AndroidViewModel {
                             inv.setMeterReadingId(readingId);
                             inv.setMonth(month);
                             inv.setYear(year);
-                            inv.setRoomAmount(roomAmount);
-                            inv.setElectricityAmount(elecAmount);
-                            inv.setWaterAmount(waterAmount);
-                            inv.setServiceAmount(serviceFee);
-                            inv.setTotalAmount(total);
+                            inv.setRoomAmount(amounts.room);
+                            inv.setElectricityAmount(amounts.electricity);
+                            inv.setWaterAmount(amounts.water);
+                            inv.setServiceAmount(amounts.service);
+                            inv.setTotalAmount(amounts.total);
                             inv.setPaid(false);
+                            inv.setPaidAmount(0);
+                            inv.setPaidAt("");
+                            inv.setPayMethod("");
                             inv.setCreatedDate(createdDate);
                             db.collection("invoices").add(inv)
-                                    .addOnSuccessListener(ref -> callback.onSuccess("Tạo hóa đơn mới thành công!"))
+                                    .addOnSuccessListener(ref -> callback.onSuccess(str(R.string.inv_msg_created)))
                                     .addOnFailureListener(e -> callback.onError(errorText(e)));
                         }
                     }).addOnFailureListener(e -> callback.onError(errorText(e)));
         }).addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
+    // Hóa đơn đã có tiền thu không được xóa (Rules chặn thêm ở máy chủ): hoàn tác thu trước
     public void deleteInvoice(Invoice invoice, ActionCallback callback) {
+        if (InvoiceCalculator.collected(invoice) > 0) {
+            callback.onError(str(R.string.inv_err_delete_paid));
+            return;
+        }
         db.collection("invoices").document(invoice.getId()).delete()
                 .addOnSuccessListener(v -> callback.onSuccess())
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
-    public void markInvoiceAsPaid(String invoiceId, ActionCallback callback) {
-        db.collection("invoices").document(invoiceId).update("paid", true)
-                .addOnSuccessListener(v -> callback.onSuccess())
+    // Ghi nhận một khoản thu (tiền mặt hoặc chuyển khoản) vào hóa đơn, trong một transaction để không
+    // ghi đè trạng thái cũ. amount: đồng, 1..số còn nợ. paidAt: "yyyy-MM-dd". Thu đủ thì paid = true.
+    public void recordPayment(String invoiceId, long amount, String paidAt, String method,
+                              ActionCallback callback) {
+        if (!InvoiceCalculator.METHOD_CASH.equals(method) && !InvoiceCalculator.METHOD_TRANSFER.equals(method)) {
+            callback.onError(str(R.string.inv_err_pay_method));
+            return;
+        }
+        if (paidAt == null || !paidAt.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            callback.onError(str(R.string.inv_err_pay_date));
+            return;
+        }
+        DocumentReference ref = db.collection("invoices").document(invoiceId);
+        db.runTransaction(tx -> {
+                    DocumentSnapshot d = tx.get(ref);
+                    if (!d.exists()) {
+                        throw new FirebaseFirestoreException(str(R.string.inv_err_gone),
+                                FirebaseFirestoreException.Code.NOT_FOUND);
+                    }
+                    boolean paid = Boolean.TRUE.equals(d.getBoolean("paid"));
+                    Double paidAmt = d.getDouble("paidAmount");
+                    Double total = d.getDouble("totalAmount");
+                    double pa = paidAmt == null ? 0 : paidAmt;
+                    double tt = total == null ? 0 : total;
+                    InvoiceCalculator.Payment p = InvoiceCalculator.applyPayment(paid, pa, tt, amount);
+                    if (!p.ok()) {
+                        String msg;
+                        switch (p.error) {
+                            case ALREADY_PAID:
+                                msg = str(R.string.inv_err_pay_already);
+                                break;
+                            case NOT_POSITIVE:
+                                msg = str(R.string.inv_err_pay_nonpositive);
+                                break;
+                            default:
+                                msg = str(R.string.inv_err_pay_exceeds,
+                                        moneyText(InvoiceCalculator.remaining(paid, pa, tt)));
+                        }
+                        throw new FirebaseFirestoreException(msg,
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("paid", p.fullyPaid);
+                    updates.put("paidAmount", p.newPaidAmount);
+                    updates.put("paidAt", paidAt);
+                    updates.put("payMethod", method);
+                    tx.update(ref, updates);
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Hoàn tác thu: đưa hóa đơn về chưa thu (paid false, paidAmount 0, xóa ngày và hình thức).
+    // Không hoàn tác được khoản trừ vào cọc khi trả phòng (Rules chặn thêm ở máy chủ).
+    public void undoPayment(String invoiceId, ActionCallback callback) {
+        DocumentReference ref = db.collection("invoices").document(invoiceId);
+        db.runTransaction(tx -> {
+                    DocumentSnapshot d = tx.get(ref);
+                    if (!d.exists()) {
+                        throw new FirebaseFirestoreException(str(R.string.inv_err_gone),
+                                FirebaseFirestoreException.Code.NOT_FOUND);
+                    }
+                    boolean paid = Boolean.TRUE.equals(d.getBoolean("paid"));
+                    Double paidAmt = d.getDouble("paidAmount");
+                    Double total = d.getDouble("totalAmount");
+                    String method = d.getString("payMethod");
+                    if (InvoiceCalculator.METHOD_DEPOSIT.equals(method)) {
+                        throw new FirebaseFirestoreException(str(R.string.inv_err_undo_deposit),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    if (InvoiceCalculator.collected(paid, paidAmt == null ? 0 : paidAmt,
+                            total == null ? 0 : total) <= 0) {
+                        throw new FirebaseFirestoreException(str(R.string.inv_err_undo_nothing),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("paid", false);
+                    updates.put("paidAmount", 0L);
+                    updates.put("paidAt", "");
+                    updates.put("payMethod", "");
+                    tx.update(ref, updates);
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
@@ -776,6 +880,14 @@ public class AdminViewModel extends AndroidViewModel {
 
     private String str(int resId) {
         return getApplication().getString(resId);
+    }
+
+    private String str(int resId, Object... args) {
+        return getApplication().getString(resId, args);
+    }
+
+    private static String moneyText(long v) {
+        return String.format(new Locale("vi", "VN"), "%,d đ", v);
     }
 
     private static String safe(String v) {

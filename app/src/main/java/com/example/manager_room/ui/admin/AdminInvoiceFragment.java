@@ -15,14 +15,16 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
+import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentAdminInvoiceBinding;
 import com.example.manager_room.ui.user.InvoiceAdapter;
+import com.example.manager_room.util.InvoiceCalculator;
+import com.example.manager_room.util.LandlordInfo;
 import com.example.manager_room.util.PdfActions;
 import com.google.android.material.tabs.TabLayout;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 public class AdminInvoiceFragment extends Fragment {
     private FragmentAdminInvoiceBinding binding;
@@ -30,7 +32,9 @@ public class AdminInvoiceFragment extends Fragment {
     private InvoiceAdapter invoiceAdapter;
     // Phải khởi tạo ở field (registerForActivityResult trước khi fragment STARTED)
     private final PdfActions pdfActions = new PdfActions(this);
+    private final LandlordInfo landlordInfo = new LandlordInfo();
     private List<Invoice> allInvoices = new ArrayList<>();
+    private boolean loaded = false;
     private int tabIndex = 0;
 
     @Nullable
@@ -54,26 +58,13 @@ public class AdminInvoiceFragment extends Fragment {
             }
 
             @Override
-            public void onMarkPaid(Invoice invoice) {
-                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                        .setTitle("Xác Nhận Thanh Toán")
-                        .setMessage("Bạn có chắc chắn muốn xác nhận Hóa đơn Tháng " + invoice.getMonth() + "/" + invoice.getYear()
-                                + " (Số tiền: " + String.format(new Locale("vi", "VN"), "%,.0f đ", invoice.getTotalAmount())
-                                + ") ĐÃ THANH TOÁN?")
-                        .setPositiveButton("Xác nhận", (dialog, which) ->
-                                adminViewModel.markInvoiceAsPaid(invoice.getId(), new AdminViewModel.ActionCallback() {
-                                    @Override
-                                    public void onSuccess() {
-                                        toast("Cập nhật thanh toán thành công!");
-                                    }
+            public void onRecordPayment(Invoice invoice) {
+                PaymentDialogs.showRecord(AdminInvoiceFragment.this, invoice, adminViewModel, null);
+            }
 
-                                    @Override
-                                    public void onError(String error) {
-                                        toast(error);
-                                    }
-                                }))
-                        .setNegativeButton("Hủy", (dialog, which) -> dialog.dismiss())
-                        .show();
+            @Override
+            public void onUndoPayment(Invoice invoice) {
+                PaymentDialogs.showUndo(AdminInvoiceFragment.this, invoice, adminViewModel);
             }
 
             @Override
@@ -81,7 +72,7 @@ public class AdminInvoiceFragment extends Fragment {
                 adminViewModel.deleteInvoice(invoice, new AdminViewModel.ActionCallback() {
                     @Override
                     public void onSuccess() {
-                        toast("Đã xóa hóa đơn!");
+                        toast(getString(R.string.inv_deleted));
                     }
 
                     @Override
@@ -94,9 +85,30 @@ public class AdminInvoiceFragment extends Fragment {
 
         binding.rvAdminInvoices.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.rvAdminInvoices.setAdapter(invoiceAdapter);
+        binding.stateAdminInvoices.setContentView(binding.rvAdminInvoices);
+
+        // Ngày thanh toán hằng tháng (để tính "Quá hạn"); lỗi mạng thì coi như chưa cấu hình
+        landlordInfo.load(() -> {
+            if (binding == null) return;
+            String payDay = landlordInfo.get(LandlordInfo.PAY_DAY);
+            invoiceAdapter.setPayDay(payDay);
+            binding.tvPayDayHint.setVisibility(
+                    InvoiceCalculator.parsePayDay(payDay) < 0 ? View.VISIBLE : View.GONE);
+        });
+
+        adminViewModel.getInvoicesState().observe(getViewLifecycleOwner(), st -> {
+            if (binding == null || loaded || st == null) return;
+            if (st.status == LoadState.Status.LOADING) {
+                binding.stateAdminInvoices.showLoading();
+            } else if (st.status == LoadState.Status.ERROR) {
+                binding.stateAdminInvoices.showError(st, adminViewModel::retryInvoices);
+            }
+        });
 
         adminViewModel.getAllInvoices().observe(getViewLifecycleOwner(), list -> {
-            allInvoices = list != null ? list : new ArrayList<>();
+            if (list == null) return;
+            loaded = true;
+            allInvoices = list;
             applyFilter();
         });
 
@@ -125,17 +137,25 @@ public class AdminInvoiceFragment extends Fragment {
         if (target != null) target.select();
     }
 
+    // "Chưa thu" = còn nợ (chưa thu, thu một phần, quá hạn); "Đã thu" = đã thu đủ
     private void applyFilter() {
-        if (binding == null) return;
+        if (binding == null || !loaded) return;
         List<Invoice> result = new ArrayList<>();
         for (Invoice inv : allInvoices) {
-            boolean ok = tabIndex == 0
-                    || (tabIndex == 1 && !inv.isPaid())
-                    || (tabIndex == 2 && inv.isPaid());
+            boolean paid = InvoiceCalculator.status(inv, "", null) == InvoiceCalculator.Status.PAID;
+            boolean ok = tabIndex == 0 || (tabIndex == 1 && !paid) || (tabIndex == 2 && paid);
             if (ok) result.add(inv);
         }
         invoiceAdapter.submitList(result);
-        binding.tvInvoiceEmpty.setVisibility(result.isEmpty() ? View.VISIBLE : View.GONE);
+        if (allInvoices.isEmpty()) {
+            binding.stateAdminInvoices.showEmpty(R.string.inv_admin_empty_title,
+                    R.string.inv_admin_empty_msg, R.drawable.ic_receipt);
+        } else if (result.isEmpty()) {
+            binding.stateAdminInvoices.showEmpty(R.string.inv_filter_empty_title,
+                    R.string.inv_filter_empty_msg, R.drawable.ic_receipt);
+        } else {
+            binding.stateAdminInvoices.showContent();
+        }
     }
 
     private void toast(String message) {

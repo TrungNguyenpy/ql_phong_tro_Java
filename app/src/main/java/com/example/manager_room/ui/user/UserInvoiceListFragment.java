@@ -15,6 +15,7 @@ import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentUserInvoiceListBinding;
+import com.example.manager_room.util.LandlordInfo;
 import com.example.manager_room.util.PdfActions;
 
 public class UserInvoiceListFragment extends Fragment {
@@ -22,6 +23,7 @@ public class UserInvoiceListFragment extends Fragment {
     private UserViewModel userViewModel;
     private InvoiceAdapter adapter;
     private boolean loaded = false;
+    private final LandlordInfo landlordInfo = new LandlordInfo();
     // Phải khởi tạo ở field (registerForActivityResult trước khi fragment STARTED)
     private final PdfActions pdfActions = new PdfActions(this);
 
@@ -46,8 +48,13 @@ public class UserInvoiceListFragment extends Fragment {
             }
 
             @Override
-            public void onMarkPaid(Invoice invoice) {
-                // Người thuê không có quyền đổi trạng thái thanh toán
+            public void onRecordPayment(Invoice invoice) {
+                // Người thuê không có quyền ghi nhận thanh toán (nút "Tôi đã chuyển khoản" để Phần 6)
+            }
+
+            @Override
+            public void onUndoPayment(Invoice invoice) {
+                // Người thuê không có quyền hoàn tác thanh toán
             }
 
             @Override
@@ -60,6 +67,11 @@ public class UserInvoiceListFragment extends Fragment {
         binding.rvInvoices.setAdapter(adapter);
 
         binding.stateInvoices.setContentView(binding.rvInvoices);
+
+        // Ngày thanh toán hằng tháng của chủ trọ (người thuê được đọc settings) để tính "Quá hạn"
+        landlordInfo.load(() -> {
+            if (binding != null) adapter.setPayDay(landlordInfo.get(LandlordInfo.PAY_DAY));
+        });
 
         userViewModel.getMyInvoicesState().observe(getViewLifecycleOwner(), st -> {
             if (binding == null || loaded || st == null) return;

@@ -37,6 +37,30 @@ service cloud.firestore {
         || (before == 'RENTED' && after == 'AVAILABLE');
     }
 
+    // ---- Hóa đơn (Phần 5A) ----
+    // Hóa đơn "đã có tiền thu": đã thu đủ (paid) hoặc đã thu một phần (paidAmount > 0).
+    // Chỉ dùng được trong update/delete (cần resource).
+    function invoiceHasPayment() {
+      return resource.data.get('paid', false) == true
+        || resource.data.get('paidAmount', 0) > 0;
+    }
+
+    function invoiceChangedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Ràng buộc trường thanh toán (chỉ kiểm khi các trường này đổi, để cập nhật khác như
+    // syncRoomNumber trên hóa đơn cũ chỉ có paid = true vẫn qua). Sai số +-1 đồng vì hóa đơn cũ có
+    // thể có tổng lẻ, app làm tròn đến đồng khi ghi paidAmount.
+    function invoicePaymentFieldsOk() {
+      let d = request.resource.data;
+      return d.get('paidAmount', 0) >= 0
+        && d.get('paidAmount', 0) <= d.totalAmount + 1
+        && d.get('paidAt', '') is string
+        && d.get('payMethod', '') in ['', 'CASH', 'TRANSFER', 'DEPOSIT']
+        && (d.get('paid', false) != true || d.get('paidAmount', 0) >= d.totalAmount - 1);
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
@@ -88,12 +112,21 @@ service cloud.firestore {
 
     match /invoices/{id} {
       allow read: if isAdmin() || isMine();
-      allow create: if isAdmin() && contractIsActive(request.resource.data.contractId);
-      allow delete: if isAdmin();
+      // Hóa đơn mới phải chưa có tiền thu
+      allow create: if isAdmin() && contractIsActive(request.resource.data.contractId)
+        && request.resource.data.get('paid', false) == false
+        && request.resource.data.get('paidAmount', 0) == 0;
+      // Hóa đơn đã có tiền thu (đủ hoặc một phần) phải hoàn tác thu trước khi xóa
+      allow delete: if isAdmin() && !invoiceHasPayment();
       allow update: if isAdmin()
-        && (resource.data.paid != true
-            || request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['paid', 'roomNumber']));
+        // đã có tiền thu: chỉ đổi trường thanh toán (hoặc roomNumber), không đổi tiền
+        && (!invoiceHasPayment()
+            || invoiceChangedKeys().hasOnly(['paid', 'paidAmount', 'paidAt', 'payMethod', 'roomNumber']))
+        // khoản trừ vào cọc khi trả phòng (DEPOSIT) không đổi trạng thái được
+        && (resource.data.get('payMethod', '') != 'DEPOSIT'
+            || invoiceChangedKeys().hasOnly(['roomNumber']))
+        && (!invoiceChangedKeys().hasAny(['paid', 'paidAmount', 'paidAt', 'payMethod'])
+            || invoicePaymentFieldsOk());
     }
 
     match /settings/{doc} {

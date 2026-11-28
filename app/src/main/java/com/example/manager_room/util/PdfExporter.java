@@ -38,6 +38,7 @@ public class PdfExporter {
     private static final int COLOR_MUTED = 0xFF667085;
     private static final int COLOR_GREEN = 0xFF2E7D32;
     private static final int COLOR_RED = 0xFFC62828;
+    private static final int COLOR_WARNING = 0xFFE65100;
 
     public interface Callback {
         void onReady(File file);
@@ -164,9 +165,41 @@ public class PdfExporter {
         w.infoRow(ctx.getString(R.string.pdf_label_room), roomName, body, bold);
         w.infoRow(ctx.getString(R.string.pdf_label_tenant), tenantName, body, bold);
         w.infoRow(ctx.getString(R.string.pdf_label_date), formatDate(inv.getCreatedDate()), body, bold);
-        TextPaint statusPaint = paint(11f, true, inv.isPaid() ? COLOR_GREEN : COLOR_RED);
-        w.infoRow(ctx.getString(R.string.pdf_label_status),
-                ctx.getString(inv.isPaid() ? R.string.pdf_paid : R.string.pdf_unpaid), body, statusPaint);
+        // Trạng thái 4 mức (quá hạn tính theo pay_day trong thông tin chủ trọ) + số đã thu / còn nợ
+        final String payDayRaw = landlord.get(LandlordInfo.PAY_DAY);
+        final InvoiceCalculator.Status st = InvoiceCalculator.status(inv, payDayRaw, InvoiceCalculator.today());
+        final long collected = InvoiceCalculator.collected(inv);
+        final long remaining = InvoiceCalculator.remaining(inv);
+        int statusRes, statusColor;
+        switch (st) {
+            case PAID:
+                statusRes = R.string.pdf_paid;
+                statusColor = COLOR_GREEN;
+                break;
+            case PARTIAL:
+                statusRes = R.string.pdf_partial;
+                statusColor = COLOR_PRIMARY;
+                break;
+            case OVERDUE:
+                statusRes = R.string.pdf_overdue;
+                statusColor = COLOR_WARNING;
+                break;
+            default:
+                statusRes = R.string.pdf_unpaid;
+                statusColor = COLOR_RED;
+        }
+        TextPaint statusPaint = paint(11f, true, statusColor);
+        w.infoRow(ctx.getString(R.string.pdf_label_status), ctx.getString(statusRes), body, statusPaint);
+        if (collected > 0) {
+            w.infoRow(ctx.getString(R.string.pdf_label_collected), money.format(collected), body, bold);
+            if (remaining > 0) {
+                w.infoRow(ctx.getString(R.string.pdf_label_remaining), money.format(remaining), body, bold);
+            } else if (inv.getPaidAt() != null && !inv.getPaidAt().isEmpty()) {
+                String method = methodText(ctx, inv.getPayMethod());
+                String paidOn = formatDate(inv.getPaidAt()) + (method.isEmpty() ? "" : " · " + method);
+                w.infoRow(ctx.getString(R.string.pdf_label_paid_at), paidOn, body, bold);
+            }
+        }
         w.y += 12;
 
         // Bảng khoản mục
@@ -221,6 +254,10 @@ public class PdfExporter {
         if (!payDay.isEmpty()) {
             w.block(ctx.getString(R.string.pdf_pay_day, payDay), MARGIN, contentW, muted, Layout.Alignment.ALIGN_NORMAL);
         }
+        String due = InvoiceCalculator.dueDate(inv, payDayRaw);
+        if (due != null && st != InvoiceCalculator.Status.PAID) {
+            w.block(ctx.getString(R.string.pdf_due, formatDate(due)), MARGIN, contentW, muted, Layout.Alignment.ALIGN_NORMAL);
+        }
 
         w.finish();
         try {
@@ -229,6 +266,13 @@ public class PdfExporter {
         } finally {
             w.doc.close();
         }
+    }
+
+    private static String methodText(Context ctx, String method) {
+        if (InvoiceCalculator.METHOD_CASH.equals(method)) return ctx.getString(R.string.inv_method_cash);
+        if (InvoiceCalculator.METHOD_TRANSFER.equals(method)) return ctx.getString(R.string.inv_method_transfer);
+        if (InvoiceCalculator.METHOD_DEPOSIT.equals(method)) return ctx.getString(R.string.inv_method_deposit);
+        return "";
     }
 
     // "Số cũ 120 · số mới 180\nDùng 60 kWh × 3.500đ"

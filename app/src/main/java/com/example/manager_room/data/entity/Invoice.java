@@ -18,8 +18,12 @@ public class Invoice {
     private double waterAmount;
     private double serviceAmount;
     private double totalAmount;
-    private boolean paid;          // true: đã thanh toán (trường Firestore tên "paid")
+    private boolean paid;          // true: ĐÃ THU ĐỦ (trường Firestore tên "paid")
     private String createdDate;
+    // Phần 5A (đều có mặc định để hóa đơn cũ không hỏng; hóa đơn cũ chỉ có paid=true vẫn là đã thu đủ)
+    private double paidAmount;     // số đã thu cộng dồn (đồng), 0 nếu chưa thu
+    private String paidAt = "";    // ngày thu gần nhất "yyyy-MM-dd", "" nếu chưa/không rõ
+    private String payMethod = ""; // "CASH" | "TRANSFER" | "DEPOSIT" (trừ cọc khi trả phòng) | ""
 
     public Invoice() { }
 
@@ -55,4 +59,10 @@ public class Invoice {
     public void setPaid(boolean paid) { this.paid = paid; }
     public String getCreatedDate() { return createdDate; }
     public void setCreatedDate(String v) { this.createdDate = v; }
+    public double getPaidAmount() { return paidAmount; }
+    public void setPaidAmount(double v) { this.paidAmount = v; }
+    public String getPaidAt() { return paidAt; }
+    public void setPaidAt(String v) { this.paidAt = v == null ? "" : v; }
+    public String getPayMethod() { return payMethod; }
+    public void setPayMethod(String v) { this.payMethod = v == null ? "" : v; }
 }

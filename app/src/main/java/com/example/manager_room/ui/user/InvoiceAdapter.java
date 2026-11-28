@@ -1,9 +1,10 @@
 package com.example.manager_room.ui.user;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -15,27 +16,45 @@ import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.databinding.DialogInvoiceDetailBinding;
 import com.example.manager_room.databinding.ItemInvoiceBinding;
+import com.example.manager_room.ui.common.InvoiceStatusUi;
+import com.example.manager_room.util.InvoiceCalculator;
+import com.example.manager_room.util.InvoiceCalculator.Status;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.Objects;
 
+/**
+ * Danh sách hóa đơn dùng chung cho Admin (isAdmin = true) và người thuê (chỉ đọc).
+ * Trạng thái 4 mức (chưa thu / thu một phần / quá hạn / đã thu) tính bằng InvoiceCalculator,
+ * "quá hạn" cần ngày thanh toán hằng tháng của chủ trọ: gọi setPayDay sau khi đọc settings/landlord.
+ */
 public class InvoiceAdapter extends ListAdapter<Invoice, InvoiceAdapter.InvoiceViewHolder> {
 
     public interface OnInvoiceClickListener {
         void onExportPdf(Invoice invoice);
-        void onMarkPaid(Invoice invoice);
+        void onRecordPayment(Invoice invoice);   // Admin: ghi nhận thu (thay cho onMarkPaid cũ)
+        void onUndoPayment(Invoice invoice);     // Admin: hoàn tác thu
         void onDeleteInvoice(Invoice invoice);
     }
 
     private final OnInvoiceClickListener listener;
     private final boolean isAdmin;
+    private String payDay = "";
 
     public InvoiceAdapter(OnInvoiceClickListener listener, boolean isAdmin) {
         super(DIFF_CALLBACK);
         this.listener = listener;
         this.isAdmin = isAdmin;
+    }
+
+    // Ngày thanh toán hằng tháng ("" = chưa cấu hình, không tính quá hạn)
+    public void setPayDay(String payDay) {
+        String v = payDay == null ? "" : payDay;
+        if (v.equals(this.payDay)) return;
+        this.payDay = v;
+        notifyDataSetChanged();
     }
 
     private static final DiffUtil.ItemCallback<Invoice> DIFF_CALLBACK = new DiffUtil.ItemCallback<Invoice>() {
@@ -47,7 +66,12 @@ public class InvoiceAdapter extends ListAdapter<Invoice, InvoiceAdapter.InvoiceV
         @Override
         public boolean areContentsTheSame(@NonNull Invoice oldItem, @NonNull Invoice newItem) {
             return oldItem.isPaid() == newItem.isPaid()
+                    && Double.compare(oldItem.getPaidAmount(), newItem.getPaidAmount()) == 0
+                    && Objects.equals(oldItem.getPaidAt(), newItem.getPaidAt())
+                    && Objects.equals(oldItem.getPayMethod(), newItem.getPayMethod())
                     && Double.compare(oldItem.getTotalAmount(), newItem.getTotalAmount()) == 0
+                    && oldItem.getMonth() == newItem.getMonth()
+                    && oldItem.getYear() == newItem.getYear()
                     && Objects.equals(oldItem.getRoomNumber(), newItem.getRoomNumber())
                     && Objects.equals(oldItem.getCreatedDate(), newItem.getCreatedDate());
         }
@@ -62,7 +86,7 @@ public class InvoiceAdapter extends ListAdapter<Invoice, InvoiceAdapter.InvoiceV
 
     @Override
     public void onBindViewHolder(@NonNull InvoiceViewHolder holder, int position) {
-        holder.bind(getItem(position), listener, isAdmin);
+        holder.bind(getItem(position), listener, isAdmin, payDay);
     }
 
     static class InvoiceViewHolder extends RecyclerView.ViewHolder {
@@ -74,74 +98,115 @@ public class InvoiceAdapter extends ListAdapter<Invoice, InvoiceAdapter.InvoiceV
             this.binding = binding;
         }
 
-        public void bind(Invoice invoice, OnInvoiceClickListener listener, boolean isAdmin) {
+        public void bind(Invoice invoice, OnInvoiceClickListener listener, boolean isAdmin, String payDay) {
             Context ctx = binding.getRoot().getContext();
-            String roomName = (invoice.getRoomNumber() == null || invoice.getRoomNumber().isEmpty())
-                    ? "Phòng ?" : "Phòng " + invoice.getRoomNumber();
+            String roomName = roomLabel(ctx, invoice);
+            Status status = InvoiceCalculator.status(invoice, payDay, InvoiceCalculator.today());
+            long remaining = InvoiceCalculator.remaining(invoice);
+            boolean canUndo = InvoiceCalculator.canUndo(invoice);
 
-            binding.tvTitle.setText("Hóa đơn Tháng " + invoice.getMonth() + "/" + invoice.getYear());
+            binding.tvTitle.setText(ctx.getString(R.string.inv_title, invoice.getMonth(), invoice.getYear()));
             binding.tvTotal.setText(String.format(new Locale("vi", "VN"), "%,.0fđ", invoice.getTotalAmount()));
-            binding.tvCreatedDate.setText("Ngày lập: "
-                    + (invoice.getCreatedDate() != null ? invoice.getCreatedDate() : "Chưa cập nhật"));
+            binding.tvCreatedDate.setText(ctx.getString(R.string.inv_created,
+                    invoice.getCreatedDate() != null ? invoice.getCreatedDate()
+                            : ctx.getString(R.string.inv_created_unknown)));
             binding.tvRoomName.setText(roomName);
 
-            boolean paid = invoice.isPaid();
-            int color = ContextCompat.getColor(ctx, paid ? R.color.status_green : R.color.status_red);
-            int bg = ContextCompat.getColor(ctx, paid ? R.color.status_green_bg : R.color.status_red_bg);
-            binding.tvStatus.setText(paid ? "ĐÃ THANH TOÁN"
-                    : (isAdmin ? "CHƯA THANH TOÁN (BẤM ĐỔI)" : "CHƯA THANH TOÁN"));
-            binding.tvStatus.setTextColor(color);
-            binding.tvStatus.setBackgroundTintList(ColorStateList.valueOf(bg));
+            InvoiceStatusUi.applyBadge(ctx, binding.tvStatus, status);
 
-            binding.btnViewDetail.setOnClickListener(v -> showInvoiceDetailDialog(ctx, invoice, roomName));
+            // Hạn thanh toán (chỉ khi còn nợ và đã cấu hình ngày thanh toán)
+            String due = InvoiceCalculator.dueDate(invoice, payDay);
+            if (status != Status.PAID && due != null) {
+                binding.tvDueInfo.setVisibility(View.VISIBLE);
+                binding.tvDueInfo.setText(ctx.getString(R.string.inv_due, InvoiceStatusUi.formatDate(due)));
+                binding.tvDueInfo.setTextColor(ContextCompat.getColor(ctx,
+                        status == Status.OVERDUE ? R.color.status_warning : R.color.text_secondary));
+            } else {
+                binding.tvDueInfo.setVisibility(View.GONE);
+            }
+
+            String payLine = InvoiceStatusUi.paymentLine(ctx, invoice);
+            binding.tvPaymentInfo.setVisibility(payLine.isEmpty() ? View.GONE : View.VISIBLE);
+            binding.tvPaymentInfo.setText(payLine);
+
+            binding.btnViewDetail.setOnClickListener(v -> showInvoiceDetailDialog(ctx, invoice, roomName, status, payDay));
             binding.btnExportPdf.setOnClickListener(v -> {
                 if (listener != null) listener.onExportPdf(invoice);
             });
 
-            if (isAdmin && !paid) {
-                binding.tvStatus.setOnClickListener(v -> {
-                    if (listener != null) listener.onMarkPaid(invoice);
-                });
-            } else {
-                binding.tvStatus.setOnClickListener(null);
-            }
+            // Hành động của Admin: ghi nhận thu (còn nợ) / hoàn tác thu (đã có tiền thu, không phải trừ cọc)
+            boolean showRecord = isAdmin && remaining > 0;
+            boolean showUndo = isAdmin && canUndo;
+            binding.llAdminActions.setVisibility(showRecord || showUndo ? View.VISIBLE : View.GONE);
+            binding.btnRecordPayment.setVisibility(showRecord ? View.VISIBLE : View.GONE);
+            binding.btnUndoPayment.setVisibility(showUndo ? View.VISIBLE : View.GONE);
+            binding.btnRecordPayment.setOnClickListener(v -> {
+                if (listener != null) listener.onRecordPayment(invoice);
+            });
+            binding.btnUndoPayment.setOnClickListener(v -> {
+                if (listener != null) listener.onUndoPayment(invoice);
+            });
 
             binding.getRoot().setOnLongClickListener(v -> {
-                if (isAdmin && listener != null) {
-                    new MaterialAlertDialogBuilder(ctx)
-                            .setTitle("Xóa Hóa Đơn")
-                            .setMessage("Bạn có chắc chắn muốn xóa " + binding.tvTitle.getText() + " của " + roomName + " không?")
-                            .setPositiveButton("Xóa", (dialog, which) -> listener.onDeleteInvoice(invoice))
-                            .setNegativeButton("Hủy", null)
-                            .show();
+                if (!isAdmin || listener == null) return false;
+                if (InvoiceCalculator.collected(invoice) > 0) {
+                    // Hóa đơn đã có tiền thu không xóa được (Rules cũng chặn): phải hoàn tác thu trước
+                    Toast.makeText(ctx, R.string.inv_err_delete_paid, Toast.LENGTH_SHORT).show();
                     return true;
                 }
-                return false;
+                new MaterialAlertDialogBuilder(ctx)
+                        .setTitle(R.string.inv_delete_title)
+                        .setMessage(ctx.getString(R.string.inv_delete_msg, binding.tvTitle.getText(), roomName))
+                        .setPositiveButton(R.string.inv_delete_confirm, (dialog, which) -> listener.onDeleteInvoice(invoice))
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show();
+                return true;
             });
         }
 
-        private void showInvoiceDetailDialog(Context context, Invoice invoice, String roomName) {
+        private static String roomLabel(Context ctx, Invoice invoice) {
+            return (invoice.getRoomNumber() == null || invoice.getRoomNumber().isEmpty())
+                    ? ctx.getString(R.string.inv_room_unknown)
+                    : ctx.getString(R.string.inv_room, invoice.getRoomNumber());
+        }
+
+        private void showInvoiceDetailDialog(Context context, Invoice invoice, String roomName,
+                                             Status status, String payDay) {
             DialogInvoiceDetailBinding d = DialogInvoiceDetailBinding.inflate(LayoutInflater.from(context));
 
-            d.tvDetailTitle.setText("CHI TIẾT HÓA ĐƠN THÁNG " + invoice.getMonth() + "/" + invoice.getYear());
-            d.tvDetailRoom.setText("Số phòng: " + roomName);
-            d.tvDetailTenant.setText("Người ở: "
-                    + (invoice.getTenantName() != null && !invoice.getTenantName().isEmpty()
-                    ? invoice.getTenantName() : "Khách thuê"));
-            d.tvDetailCreatedDate.setText("Ngày nộp / Ngày lập: "
-                    + (invoice.getCreatedDate() != null ? invoice.getCreatedDate() : "N/A"));
+            d.tvDetailTitle.setText(context.getString(R.string.inv_detail_title, invoice.getMonth(), invoice.getYear()));
+            d.tvDetailRoom.setText(context.getString(R.string.inv_detail_room, roomName));
+            d.tvDetailTenant.setText(context.getString(R.string.inv_detail_tenant,
+                    invoice.getTenantName() != null && !invoice.getTenantName().isEmpty()
+                            ? invoice.getTenantName() : context.getString(R.string.inv_detail_tenant_default)));
+            d.tvDetailCreatedDate.setText(context.getString(R.string.inv_detail_created,
+                    invoice.getCreatedDate() != null ? invoice.getCreatedDate() : context.getString(R.string.inv_na)));
 
             d.tvDetailRoomPrice.setText(formatter.format(invoice.getRoomAmount()));
             d.tvDetailElectricTotal.setText(formatter.format(invoice.getElectricityAmount()));
-            d.tvDetailElectricUsage.setText("Thành tiền điện tiêu thụ trong tháng");
+            d.tvDetailElectricUsage.setText(R.string.inv_detail_electric_usage);
             d.tvDetailWaterTotal.setText(formatter.format(invoice.getWaterAmount()));
-            d.tvDetailWaterUsage.setText("Thành tiền nước tiêu thụ trong tháng");
+            d.tvDetailWaterUsage.setText(R.string.inv_detail_water_usage);
             d.tvDetailServiceFee.setText(formatter.format(invoice.getServiceAmount()));
             d.tvDetailTotal.setText(formatter.format(invoice.getTotalAmount()));
 
+            // Thanh toán
+            InvoiceStatusUi.applyBadge(context, d.tvDetailStatus, status);
+            long collected = InvoiceCalculator.collected(invoice);
+            d.tvDetailCollected.setText(InvoiceStatusUi.money(collected));
+            d.tvDetailRemaining.setText(InvoiceStatusUi.money(InvoiceCalculator.remaining(invoice)));
+            String paidAt = invoice.getPaidAt() == null ? "" : invoice.getPaidAt();
+            d.tvDetailPaidAt.setText(collected <= 0 || paidAt.isEmpty()
+                    ? context.getString(R.string.inv_na) : InvoiceStatusUi.formatDate(paidAt));
+            String method = InvoiceStatusUi.methodLabel(context, invoice.getPayMethod());
+            d.tvDetailMethod.setText(collected <= 0 || method.isEmpty() ? context.getString(R.string.inv_na) : method);
+            String due = InvoiceCalculator.dueDate(invoice, payDay);
+            d.tvDetailDue.setText(due == null ? context.getString(R.string.inv_due_none)
+                    : InvoiceStatusUi.formatDate(due));
+
             new MaterialAlertDialogBuilder(context)
                     .setView(d.getRoot())
-                    .setPositiveButton("Đóng", (dialog, which) -> dialog.dismiss())
+                    .setPositiveButton(R.string.rd_close, (dialog, which) -> dialog.dismiss())
                     .show();
         }
     }

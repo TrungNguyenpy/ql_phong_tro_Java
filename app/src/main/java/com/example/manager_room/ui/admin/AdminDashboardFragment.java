@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.manager_room.R;
+import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.entity.RentalRoom;
@@ -195,12 +196,14 @@ public class AdminDashboardFragment extends Fragment {
     private void renderInvoices() {
         if (binding == null) return;
 
+        // Hóa đơn chờ thu = còn nợ > 0 (gồm đã thu một phần); tổng = SỐ CÒN NỢ, không phải tổng hóa đơn
         int unpaidCount = 0;
         double unpaidTotal = 0;
         for (Invoice inv : invoiceList) {
-            if (!inv.isPaid()) {
+            long owed = InvoiceCalculator.remaining(inv);
+            if (owed > 0) {
                 unpaidCount++;
-                unpaidTotal += inv.getTotalAmount();
+                unpaidTotal += owed;
             }
         }
         binding.tvUnpaidSummary.setText(unpaidCount > 0
@@ -214,7 +217,8 @@ public class AdminDashboardFragment extends Fragment {
         renderChart(byMonth, revenueThisMonth);
     }
 
-    // key = năm*100 + tháng; value = {đã thu, chưa thu, số hóa đơn}. Bỏ hóa đơn thiếu kỳ (dữ liệu cũ)
+    // key = năm*100 + tháng; value = {ĐÃ THU THỰC TẾ, CÒN NỢ, số hóa đơn}. Bỏ hóa đơn thiếu kỳ (dữ liệu cũ).
+    // Đã thu thực tế = tổng tiền hóa đơn đã thu đủ + số đã thu của hóa đơn thu một phần; tính theo KỲ hóa đơn.
     private Map<Integer, double[]> aggregateByMonth() {
         Map<Integer, double[]> byMonth = new HashMap<>();
         for (Invoice inv : invoiceList) {
@@ -225,8 +229,8 @@ public class AdminDashboardFragment extends Fragment {
                 agg = new double[3];
                 byMonth.put(key, agg);
             }
-            if (inv.isPaid()) agg[0] += inv.getTotalAmount();
-            else agg[1] += inv.getTotalAmount();
+            agg[0] += InvoiceCalculator.collected(inv);
+            agg[1] += InvoiceCalculator.remaining(inv);
             agg[2] += 1;
         }
         return byMonth;
@@ -478,8 +482,8 @@ public class AdminDashboardFragment extends Fragment {
         for (Invoice inv : invoiceList) {
             if (inv.getYear() == year && inv.getMonth() == month) {
                 inMonth.add(inv);
-                if (inv.isPaid()) paid += inv.getTotalAmount();
-                else unpaid += inv.getTotalAmount();
+                paid += InvoiceCalculator.collected(inv);
+                unpaid += InvoiceCalculator.remaining(inv);
             }
         }
         Collections.sort(inMonth, (a, b) -> compareRoomNumber(a.getRoomNumber(), b.getRoomNumber()));
@@ -496,9 +500,17 @@ public class AdminDashboardFragment extends Fragment {
             String name = inv.getTenantName() == null || inv.getTenantName().trim().isEmpty()
                     ? getString(R.string.dash_no_name) : inv.getTenantName();
             row.tvRowTitle.setText(getString(R.string.dash_sheet_month_row, nz(inv.getRoomNumber()), name));
-            row.tvRowSub.setText(inv.isPaid() ? R.string.dash_paid : R.string.dash_unpaid);
+            long rowCollected = InvoiceCalculator.collected(inv);
+            long rowRemaining = InvoiceCalculator.remaining(inv);
+            if (rowRemaining <= 0) {
+                row.tvRowSub.setText(R.string.dash_paid);
+            } else if (rowCollected > 0) {
+                row.tvRowSub.setText(getString(R.string.dash_row_partial, money(rowCollected), money(rowRemaining)));
+            } else {
+                row.tvRowSub.setText(R.string.dash_unpaid);
+            }
             row.tvRowAmount.setText(money(inv.getTotalAmount()));
-            row.tvRowAmount.setTextColor(inv.isPaid() ? green : red);
+            row.tvRowAmount.setTextColor(rowRemaining <= 0 ? green : red);
             sb.llSheetItems.addView(row.getRoot());
         }
         BottomSheetDialog dialog = new BottomSheetDialog(requireContext());

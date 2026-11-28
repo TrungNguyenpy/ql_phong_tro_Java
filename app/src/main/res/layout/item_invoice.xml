@@ -54,6 +54,16 @@
             android:textSize="12sp"
             tools:text="Ngày lập: 2026-10-31" />
 
+        <TextView
+            android:id="@+id/tvDueInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="Hạn thanh toán: 05/12/2026" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
@@ -75,10 +85,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tổng tiền"
+                    android:text="@string/inv_total_label"
                     android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    tools:text="Tổng tiền" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tvTotal"
@@ -103,6 +112,16 @@
                 tools:text="CHƯA THANH TOÁN" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvPaymentInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="Đã thu 500.000đ · còn nợ 1.000.000đ" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -119,9 +138,7 @@
                 android:minWidth="48dp"
                 android:minHeight="48dp"
                 android:textSize="13sp"
-                tools:text="Chi tiết"
-                android:text="Chi tiết"
-                />
+                android:text="@string/inv_btn_detail" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnExportPdf"
@@ -139,9 +156,39 @@
                 android:textStyle="bold"
                 app:cornerRadius="16dp"
                 app:strokeColor="@color/stroke_light"
-                tools:text="Xuất PDF"
-                android:text="Xuất PDF"
-                />
+                android:text="@string/inv_btn_pdf" />
+        </LinearLayout>
+
+        <!-- Chỉ Admin: ghi nhận thu / hoàn tác thu -->
+        <LinearLayout
+            android:id="@+id/llAdminActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRecordPayment"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/inv_btn_record"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnUndoPayment"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/inv_btn_undo"
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>
