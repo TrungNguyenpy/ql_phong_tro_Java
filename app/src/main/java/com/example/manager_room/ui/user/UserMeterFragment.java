@@ -67,6 +67,12 @@ public class UserMeterFragment extends Fragment {
                         adapter.setList(readings);
                     }
                 });
+            } else {
+                // Không có hợp đồng ACTIVE (chưa thuê hoặc đã trả phòng)
+                adapter.setList(new ArrayList<>());
+                binding.barChartMeter.clear();
+                binding.tvElectricValue.setText("--");
+                binding.tvWaterValue.setText("--");
             }
         });
     }

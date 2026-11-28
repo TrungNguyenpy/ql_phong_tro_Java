@@ -11,6 +11,7 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.manager_room.R;
 import com.example.manager_room.databinding.FragmentUserContractBinding;
 import com.example.manager_room.ui.contract.ContractActivity;
 
@@ -59,11 +60,21 @@ public class UserContractFragment extends Fragment {
                 }
 
                 // Chuyển sang màn hình xem toàn bộ hợp đồng
+                binding.btnViewFullContract.setVisibility(View.VISIBLE);
                 binding.btnViewFullContract.setOnClickListener(v -> {
                     Intent intent = new Intent(requireContext(), ContractActivity.class);
                     intent.putExtra(ContractActivity.EXTRA_ROOM_ID, contract.getRoomId());
                     startActivity(intent);
                 });
+            } else {
+                // Không có hợp đồng ACTIVE (chưa thuê hoặc đã trả phòng)
+                binding.tvStartDate.setText("Ngày bắt đầu: --");
+                binding.tvEndDate.setText("Ngày kết thúc: --");
+                binding.tvPrice.setText("Giá thuê: --");
+                binding.tvDeposit.setText("Tiền cọc: --");
+                binding.tvDaysRemaining.setText(R.string.user_no_contract_hint);
+                binding.tvTerms.setText("Điều khoản: --");
+                binding.btnViewFullContract.setVisibility(View.GONE);
             }
         });
     }

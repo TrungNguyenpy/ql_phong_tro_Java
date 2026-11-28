@@ -15,6 +15,7 @@ import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.databinding.FragmentAdminInvoiceCreateBinding;
+import com.example.manager_room.util.LandlordInfo;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,7 @@ public class AdminInvoiceCreateFragment extends Fragment {
     private FragmentAdminInvoiceCreateBinding binding;
     private AdminViewModel adminViewModel;
     private List<RentalRoom> roomList = new ArrayList<>();
+    private final LandlordInfo landlordInfo = new LandlordInfo();
 
     @Nullable
     @Override
@@ -52,6 +54,20 @@ public class AdminInvoiceCreateFragment extends Fragment {
             binding.spinnerRooms.setAdapter(adapter);
         });
 
+        // Điền sẵn đơn giá từ settings/landlord; chưa có thì để trống và nhắc người dùng
+        landlordInfo.load(() -> {
+            if (binding == null) return;
+            String elec = validRate(landlordInfo.get(LandlordInfo.ELEC));
+            String water = validRate(landlordInfo.get(LandlordInfo.WATER));
+            if (binding.etElectricRate.getText().length() == 0 && elec != null) {
+                binding.etElectricRate.setText(elec);
+            }
+            if (binding.etWaterRate.getText().length() == 0 && water != null) {
+                binding.etWaterRate.setText(water);
+            }
+            binding.tvRateHint.setVisibility(elec == null || water == null ? View.VISIBLE : View.GONE);
+        });
+
         binding.btnGenerateInvoice.setOnClickListener(v -> {
             int selectedPos = binding.spinnerRooms.getSelectedItemPosition();
             if (selectedPos < 0 || roomList.isEmpty()) {
@@ -67,11 +83,18 @@ public class AdminInvoiceCreateFragment extends Fragment {
                 return;
             }
 
+            final double elecRate, waterRate, serviceFee;
+            try {
+                elecRate = Double.parseDouble(elecRateStr);
+                waterRate = Double.parseDouble(waterRateStr);
+                serviceFee = Double.parseDouble(serviceFeeStr);
+            } catch (NumberFormatException e) {
+                Toast.makeText(requireContext(), "Đơn giá hoặc phí dịch vụ không hợp lệ!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
             RentalRoom selectedRoom = roomList.get(selectedPos);
-            adminViewModel.createOrUpdateInvoice(selectedRoom.getId(),
-                    Double.parseDouble(elecRateStr),
-                    Double.parseDouble(waterRateStr),
-                    Double.parseDouble(serviceFeeStr),
+            adminViewModel.createOrUpdateInvoice(selectedRoom.getId(), elecRate, waterRate, serviceFee,
                     new AdminViewModel.SaveCallback() {
                         @Override
                         public void onSuccess(String message) {
@@ -90,6 +113,13 @@ public class AdminInvoiceCreateFragment extends Fragment {
                         }
                     });
         });
+    }
+
+    // Trả về chuỗi số hợp lệ (vd "3500") hoặc null nếu chưa cấu hình / sai định dạng
+    private static String validRate(String raw) {
+        if (raw == null) return null;
+        String t = raw.trim();
+        return t.matches("\\d+(\\.\\d+)?") ? t : null;
     }
 
     @Override

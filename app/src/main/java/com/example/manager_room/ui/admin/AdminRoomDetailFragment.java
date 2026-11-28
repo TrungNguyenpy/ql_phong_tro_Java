@@ -9,6 +9,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -27,9 +28,12 @@ import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.FragmentAdminRoomDetailBinding;
 import com.example.manager_room.ui.contract.ContractActivity;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -122,6 +126,8 @@ public class AdminRoomDetailFragment extends Fragment {
                 bottomNav.setSelectedItemId(R.id.navigation_admin_meter);
             }
         });
+
+        binding.btnTerminateContract.setOnClickListener(v -> startMoveOut(bottomNav));
     }
 
     private void bindRoom(RentalRoom room) {
@@ -144,6 +150,7 @@ public class AdminRoomDetailFragment extends Fragment {
         binding.cardStatus.setCardBackgroundColor(bg);
         binding.imgStatusIcon.setBackgroundTintList(ColorStateList.valueOf(color));
         binding.imgStatusIcon.setImageResource(rented ? R.drawable.ic_check : R.drawable.ic_door_open);
+        binding.btnTerminateContract.setVisibility(rented ? View.VISIBLE : View.GONE);
     }
 
     private void loadTenant() {
@@ -164,11 +171,100 @@ public class AdminRoomDetailFragment extends Fragment {
             @Override
             public void onError(String error) {
                 if (!isAdded() || binding == null) return;
+                currentContract = null;
+                binding.tvAvatar.setText("?");
+                binding.tvContractSub.setText("Chi tiết điều khoản và thời hạn");
                 binding.tvTenantName.setText("Chưa có người thuê");
                 binding.tvTenantPhone.setText("");
                 binding.tvDetailSince.setText(error);
             }
         });
+    }
+
+    // ---------- Trả phòng ----------
+    private void startMoveOut(BottomNavigationView bottomNav) {
+        if (currentContract == null || currentContract.getId() == null) {
+            Toast.makeText(requireContext(), R.string.move_out_no_contract, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Contract contract = currentContract;
+        binding.btnTerminateContract.setEnabled(false);
+        adminViewModel.loadMoveOutInfo(roomId, contract.getId(), new AdminViewModel.MoveOutInfoCallback() {
+            @Override
+            public void onLoaded(AdminViewModel.MoveOutInfo info) {
+                if (!isAdded() || binding == null) return;
+                binding.btnTerminateContract.setEnabled(true);
+
+                if (!info.hasCurrentReading) {
+                    Calendar cal = Calendar.getInstance();
+                    new MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.move_out_need_meter_title)
+                            .setMessage(getString(R.string.move_out_need_meter_msg,
+                                    cal.get(Calendar.MONTH) + 1, cal.get(Calendar.YEAR)))
+                            .setPositiveButton(R.string.move_out_go_meter, (d, w) -> {
+                                if (bottomNav != null) {
+                                    bottomNav.setSelectedItemId(R.id.navigation_admin_meter);
+                                }
+                            })
+                            .setNegativeButton("Đóng", null)
+                            .show();
+                    return;
+                }
+                showMoveOutConfirm(contract, info);
+            }
+
+            @Override
+            public void onError(String error) {
+                if (!isAdded() || binding == null) return;
+                binding.btnTerminateContract.setEnabled(true);
+                Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void showMoveOutConfirm(Contract contract, AdminViewModel.MoveOutInfo info) {
+        NumberFormat money = NumberFormat.getCurrencyInstance(new Locale("vi", "VN"));
+        double diff = contract.getDeposit() - info.unpaidTotal;
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Người thuê: ").append(contract.getTenantName()).append('\n');
+        sb.append("Tiền cọc: ").append(money.format(contract.getDeposit())).append('\n');
+        sb.append("Hóa đơn chưa thu: ").append(info.unpaidCount)
+                .append(" (").append(money.format(info.unpaidTotal)).append(")\n\n");
+        if (diff >= 0) {
+            sb.append("Hoàn lại cho người thuê: ").append(money.format(diff));
+        } else {
+            sb.append("Người thuê còn thiếu: ").append(money.format(-diff));
+        }
+        if (!info.hasCurrentInvoice) {
+            sb.append("\n\nLưu ý: chưa có hóa đơn kỳ hiện tại, tiền điện nước kỳ này chưa được tính vào số trên.");
+        }
+        sb.append("\n\nHợp đồng sẽ chuyển sang đã chấm dứt và phòng về trạng thái trống.");
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.move_out_title, contract.getRoomNumber()))
+                .setMessage(sb.toString())
+                .setPositiveButton(R.string.move_out_confirm, (d, w) -> {
+                    binding.btnTerminateContract.setEnabled(false);
+                    adminViewModel.terminateContract(roomId, contract.getId(), new AdminViewModel.ActionCallback() {
+                        @Override
+                        public void onSuccess() {
+                            if (!isAdded() || binding == null) return;
+                            binding.btnTerminateContract.setEnabled(true);
+                            Toast.makeText(requireContext(), R.string.move_out_done, Toast.LENGTH_LONG).show();
+                            loadTenant();
+                        }
+
+                        @Override
+                        public void onError(String error) {
+                            if (!isAdded() || binding == null) return;
+                            binding.btnTerminateContract.setEnabled(true);
+                            Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                })
+                .setNegativeButton("Hủy", null)
+                .show();
     }
 
     private String formatDate(String iso) {

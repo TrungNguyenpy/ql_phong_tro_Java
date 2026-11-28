@@ -15,6 +15,7 @@ public class Contract {
     private double deposit;
     private String terms;
     private String status;       // "ACTIVE", "EXPIRED", "TERMINATED"
+    private String endedAt = "";  // yyyy-MM-dd, ngày trả phòng thực tế (rỗng nếu chưa trả)
 
     public Contract() { }
 
@@ -40,4 +41,6 @@ public class Contract {
     public void setTerms(String terms) { this.terms = terms; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getEndedAt() { return endedAt; }
+    public void setEndedAt(String endedAt) { this.endedAt = endedAt; }
 }

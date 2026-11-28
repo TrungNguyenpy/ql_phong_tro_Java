@@ -10,6 +10,7 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.manager_room.R;
 import com.example.manager_room.databinding.FragmentUserHomeBinding;
 
 import java.text.NumberFormat;
@@ -56,6 +57,14 @@ public class UserHomeFragment extends Fragment {
                         }
                     }
                 });
+            } else {
+                // Không có hợp đồng ACTIVE (chưa thuê hoặc đã trả phòng)
+                binding.tvRoomName.setText(R.string.user_no_contract_room);
+                binding.tvRoomPrice.setText("Giá thuê: --");
+                binding.tvInvoiceMonth.setText("Tháng: --/----");
+                binding.tvInvoiceTotal.setText("Tổng tiền: --");
+                binding.tvInvoiceStatus.setText(R.string.user_no_contract_hint);
+                binding.tvInvoiceStatus.setTextColor(0xFF757575);
             }
         });
     }

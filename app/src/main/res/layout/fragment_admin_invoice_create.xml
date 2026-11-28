@@ -54,6 +54,16 @@
                 </com.google.android.material.card.MaterialCardView>
 
                 <TextView
+                    android:id="@+id/tvRateHint"
+                    style="@style/Widget.App.StatLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/invoice_rate_missing_hint"
+                    android:textColor="@color/status_red"
+                    android:visibility="gone" />
+
+                <TextView
                     style="@style/Widget.App.FieldLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -70,9 +80,9 @@
                         android:id="@+id/etElectricRate"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:hint="@string/invoice_elec_rate_hint"
                         android:inputType="number"
-                        android:minHeight="56dp"
-                        android:text="3500" />
+                        android:minHeight="56dp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <TextView
@@ -92,9 +102,9 @@
                         android:id="@+id/etWaterRate"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:hint="@string/invoice_water_rate_hint"
                         android:inputType="number"
-                        android:minHeight="56dp"
-                        android:text="15000" />
+                        android:minHeight="56dp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <TextView

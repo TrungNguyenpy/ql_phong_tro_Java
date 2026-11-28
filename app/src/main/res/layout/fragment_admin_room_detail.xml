@@ -277,5 +277,17 @@
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnTerminateContract"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:minHeight="56dp"
+            android:text="@string/move_out_button"
+            android:textColor="@color/status_red"
+            android:visibility="gone"
+            app:strokeColor="@color/status_red" />
     </LinearLayout>
 </ScrollView>

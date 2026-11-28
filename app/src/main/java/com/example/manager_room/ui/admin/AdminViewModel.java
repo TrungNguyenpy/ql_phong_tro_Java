@@ -209,6 +209,68 @@ public class AdminViewModel extends AndroidViewModel {
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
+    // ---------- Trả phòng / chấm dứt hợp đồng ----------
+    public static class MoveOutInfo {
+        public boolean hasCurrentReading;   // đã ghi điện nước kỳ hiện tại (tháng/năm hôm nay)
+        public boolean hasCurrentInvoice;   // đã có hóa đơn kỳ hiện tại của hợp đồng
+        public int unpaidCount;
+        public double unpaidTotal;
+    }
+
+    public interface MoveOutInfoCallback {
+        void onLoaded(MoveOutInfo info);
+        void onError(String error);
+    }
+
+    public void loadMoveOutInfo(String roomId, String contractId, MoveOutInfoCallback callback) {
+        Calendar cal = Calendar.getInstance();
+        final int month = cal.get(Calendar.MONTH) + 1;
+        final int year = cal.get(Calendar.YEAR);
+        db.collection("meterReadings").whereEqualTo("roomId", roomId).get().addOnSuccessListener(rs -> {
+            MoveOutInfo info = new MoveOutInfo();
+            for (DocumentSnapshot d : rs.getDocuments()) {
+                MeterReading r = d.toObject(MeterReading.class);
+                if (r != null && r.getMonth() == month && r.getYear() == year) info.hasCurrentReading = true;
+            }
+            db.collection("invoices").whereEqualTo("contractId", contractId).get().addOnSuccessListener(is -> {
+                for (DocumentSnapshot d : is.getDocuments()) {
+                    Invoice inv = d.toObject(Invoice.class);
+                    if (inv == null) continue;
+                    if (inv.getMonth() == month && inv.getYear() == year) info.hasCurrentInvoice = true;
+                    if (!inv.isPaid()) {
+                        info.unpaidCount++;
+                        info.unpaidTotal += inv.getTotalAmount();
+                    }
+                }
+                callback.onLoaded(info);
+            }).addOnFailureListener(e -> callback.onError(errorText(e)));
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Hợp đồng ACTIVE -> TERMINATED và phòng RENTED -> AVAILABLE trong cùng một transaction
+    public void terminateContract(String roomId, String contractId, ActionCallback callback) {
+        DocumentReference roomRef = db.collection("rooms").document(roomId);
+        DocumentReference contractRef = db.collection("contracts").document(contractId);
+        final String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+
+        db.runTransaction(tx -> {
+                    DocumentSnapshot contract = tx.get(contractRef);
+                    DocumentSnapshot room = tx.get(roomRef);
+                    if (!contract.exists() || !"ACTIVE".equals(contract.getString("status"))) {
+                        throw new FirebaseFirestoreException("Hợp đồng không còn hiệu lực!",
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    if (!room.exists()) {
+                        throw new FirebaseFirestoreException("Không tìm thấy phòng!",
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    tx.update(contractRef, "status", "TERMINATED", "endedAt", today);
+                    tx.update(roomRef, "status", "AVAILABLE");
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
     public void getTenantDetailsByRoom(String roomId, TenantDetailsCallback callback) {
         ContractRepository.loadByRoom(roomId, null, new ContractRepository.LoadCallback() {
             @Override
@@ -381,7 +443,8 @@ public class AdminViewModel extends AndroidViewModel {
             Calendar cal = Calendar.getInstance();
             final int month = cal.get(Calendar.MONTH) + 1;
             final int year = cal.get(Calendar.YEAR);
-            final double roomAmount = room.getPrice();
+            // Tiền phòng theo giá hợp đồng; hợp đồng lỗi (giá <= 0) thì dùng giá phòng
+            final double roomAmount = contract.getRentalPrice() > 0 ? contract.getRentalPrice() : room.getPrice();
             final double elecAmount = (latest.getNewElectricity() - latest.getOldElectricity()) * electricRate;
             final double waterAmount = (latest.getNewWater() - latest.getOldWater()) * waterRate;
             final double total = roomAmount + elecAmount + waterAmount + serviceFee;

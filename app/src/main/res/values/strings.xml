@@ -8,4 +8,19 @@
     <string name="meter_init_elec_hint">Số điện trên đồng hồ lúc bắt đầu</string>
     <string name="meter_init_water_label">Chỉ số nước đầu kỳ (m³)</string>
     <string name="meter_init_water_hint">Số nước trên đồng hồ lúc bắt đầu</string>
+
+    <string name="invoice_rate_missing_hint">Chưa có đơn giá điện/nước trong Thông tin chủ trọ. Hãy nhập tay, hoặc vào Chi tiết phòng &gt; Hợp đồng &gt; Thông tin chủ trọ để lưu đơn giá dùng cho các lần sau.</string>
+    <string name="invoice_elec_rate_hint">Nhập đơn giá điện</string>
+    <string name="invoice_water_rate_hint">Nhập đơn giá nước</string>
+
+    <string name="move_out_button">Trả phòng / Chấm dứt hợp đồng</string>
+    <string name="move_out_title">Trả phòng %1$s</string>
+    <string name="move_out_need_meter_title">Chưa chốt điện nước</string>
+    <string name="move_out_need_meter_msg">Hãy ghi chỉ số điện nước tháng %1$d/%2$d trước khi trả phòng để chốt tiền điện nước cuối kỳ.</string>
+    <string name="move_out_go_meter">Ghi điện nước</string>
+    <string name="move_out_confirm">Xác nhận trả phòng</string>
+    <string name="move_out_done">Đã trả phòng, phòng đã về trạng thái trống.</string>
+    <string name="move_out_no_contract">Phòng này không có hợp đồng đang hiệu lực!</string>
+    <string name="user_no_contract_room">Phòng: Chưa có hợp đồng thuê</string>
+    <string name="user_no_contract_hint">Bạn hiện chưa có hợp đồng đang hiệu lực.</string>
 </resources>
