@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN';
+    }
+
+    function isMine() {
+      return signedIn() && resource.data.tenantId == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.role == 'USER'
+        && request.resource.data.keys().hasOnly(
+             ['email', 'fullName', 'phone', 'role', 'identityCard', 'address', 'createdAt']);
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['fullName', 'phone', 'identityCard', 'address']);
+      allow delete: if false;
+    }
+
+    match /rooms/{roomId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /roomNumbers/{key} {
+      allow read, write: if isAdmin();
+    }
+
+    match /contracts/{id} {
+      allow read: if isAdmin() || isMine();
+      allow write: if isAdmin();
+    }
+
+    match /meterReadings/{id} {
+      allow read: if isAdmin() || isMine();
+      allow write: if isAdmin();
+    }
+
+    match /invoices/{id} {
+      allow read: if isAdmin() || isMine();
+      allow write: if isAdmin();
+    }
+
+    match /settings/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
