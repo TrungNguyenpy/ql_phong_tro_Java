@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import androidx.fragment.app.Fragment;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.databinding.ItemFormFieldBinding;
 import com.example.manager_room.util.DialogUtils;
@@ -31,7 +32,7 @@ public class RoomDialogs {
 
     public static void showEdit(Fragment fragment, RentalRoom room, List<RentalRoom> allRooms, AdminViewModel vm) {
         Context ctx = fragment.requireContext();
-        String[] labels = {"Số phòng (vd: P101)", "Giá phòng (VNĐ/tháng)", "Diện tích (m²)"};
+        int[] labels = {R.string.room_f_number, R.string.room_f_price, R.string.room_f_area};
         int[] types = {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS,
                 InputType.TYPE_CLASS_NUMBER,
@@ -60,10 +61,10 @@ public class RoomDialogs {
         }
 
         DialogUtils.showForm(new MaterialAlertDialogBuilder(ctx)
-                .setTitle("Sửa thông tin phòng")
+                .setTitle(R.string.room_edit_title)
                 .setView(scroll)
-                .setPositiveButton("Lưu", (d, w) -> save(fragment, room, allRooms, vm, fields))
-                .setNegativeButton("Hủy", null));
+                .setPositiveButton(R.string.action_save, (d, w) -> save(fragment, room, allRooms, vm, fields))
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private static void save(Fragment fragment, RentalRoom room, List<RentalRoom> allRooms,
@@ -74,7 +75,7 @@ public class RoomDialogs {
         String areaStr = fields.get(2).etFieldValue.getText().toString().trim();
 
         if (number.isEmpty() || priceStr.isEmpty() || areaStr.isEmpty()) {
-            Toast.makeText(ctx, "Vui lòng nhập đủ thông tin!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, ctx.getString(R.string.room_err_fill_all), Toast.LENGTH_SHORT).show();
             return;
         }
         double price, area;
@@ -82,22 +83,22 @@ public class RoomDialogs {
             price = Double.parseDouble(priceStr);
             area = Double.parseDouble(areaStr);
         } catch (NumberFormatException e) {
-            Toast.makeText(ctx, "Giá hoặc diện tích không hợp lệ!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, ctx.getString(R.string.room_err_number_format), Toast.LENGTH_SHORT).show();
             return;
         }
         if (price <= 0 || area <= 0) {
-            Toast.makeText(ctx, "Giá và diện tích phải lớn hơn 0!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, ctx.getString(R.string.room_err_positive), Toast.LENGTH_SHORT).show();
             return;
         }
         if (isDuplicate(allRooms, number, room.getId())) {
-            Toast.makeText(ctx, "Số phòng đã tồn tại!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, ctx.getString(R.string.room_err_dup), Toast.LENGTH_SHORT).show();
             return;
         }
 
         vm.updateRoom(room.getId(), number, price, area, new AdminViewModel.ActionCallback() {
             @Override
             public void onSuccess() {
-                toastOnUi(fragment, ctx, "Đã cập nhật thông tin phòng!");
+                toastOnUi(fragment, ctx, ctx.getString(R.string.room_updated));
             }
 
             @Override

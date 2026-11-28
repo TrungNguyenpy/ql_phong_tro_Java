@@ -20,6 +20,23 @@ service cloud.firestore {
       return signedIn() && resource.data.tenantId == request.auth.uid;
     }
 
+    // Hợp đồng có tồn tại và còn ACTIVE (dùng khi tạo hóa đơn; tốn thêm 1 lượt đọc)
+    function contractIsActive(contractId) {
+      return exists(/databases/$(database)/documents/contracts/$(contractId))
+        && get(/databases/$(database)/documents/contracts/$(contractId)).data.status == 'ACTIVE';
+    }
+
+    // Chuyển trạng thái phòng hợp lệ: giữ nguyên, TRỐNG <-> BẢO TRÌ, TRỐNG <-> ĐANG THUÊ.
+    // (BẢO TRÌ không đi thẳng sang ĐANG THUÊ; phòng đang thuê không vào bảo trì được.)
+    function roomStatusChangeOk() {
+      let before = resource.data.get('status', '');
+      let after = request.resource.data.get('status', '');
+      return before == after
+        || (before == 'AVAILABLE' && (after == 'MAINTENANCE' || after == 'RENTED'))
+        || (before == 'MAINTENANCE' && after == 'AVAILABLE')
+        || (before == 'RENTED' && after == 'AVAILABLE');
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
@@ -34,7 +51,22 @@ service cloud.firestore {
 
     match /rooms/{roomId} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin() && roomStatusChangeOk();
+      // Không xóa phòng đang thuê (phòng RENTED luôn có hợp đồng ACTIVE)
+      allow delete: if isAdmin() && resource.data.get('status', '') != 'RENTED';
+    }
+
+    // Ảnh phòng: 1 tài liệu/phòng, ảnh JPEG nén Base64 (app giới hạn 150 KB ~ 204.800 ký tự;
+    // Rules chặn thêm ở mức 250.000 ký tự, xa mức 1 MiB của Firestore)
+    match /roomImages/{roomId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && request.resource.data.keys().hasOnly(['data', 'bytes', 'updatedAt'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 250000;
+      allow delete: if isAdmin();
     }
 
     match /roomNumbers/{key} {
@@ -56,7 +88,8 @@ service cloud.firestore {
 
     match /invoices/{id} {
       allow read: if isAdmin() || isMine();
-      allow create, delete: if isAdmin();
+      allow create: if isAdmin() && contractIsActive(request.resource.data.contractId);
+      allow delete: if isAdmin();
       allow update: if isAdmin()
         && (resource.data.paid != true
             || request.resource.data.diff(resource.data).affectedKeys()

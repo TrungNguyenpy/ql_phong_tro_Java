@@ -25,11 +25,25 @@
         android:label="Hóa đơn" />
 
     <fragment
+        android:id="@+id/navigation_admin_tenants"
+        android:name="com.example.manager_room.ui.admin.AdminTenantListFragment"
+        android:label="@string/nav_tenants" />
+
+    <fragment
         android:id="@+id/navigation_admin_room_detail"
         android:name="com.example.manager_room.ui.admin.AdminRoomDetailFragment"
         android:label="Chi tiết phòng">
         <argument
             android:name="roomId"
+            app:argType="string" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/navigation_admin_tenant_detail"
+        android:name="com.example.manager_room.ui.admin.AdminTenantDetailFragment"
+        android:label="@string/td_title">
+        <argument
+            android:name="tenantId"
             app:argType="string" />
     </fragment>
 

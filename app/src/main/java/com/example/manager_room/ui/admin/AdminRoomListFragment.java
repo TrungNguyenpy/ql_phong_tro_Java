@@ -1,6 +1,5 @@
 package com.example.manager_room.ui.admin;
 
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -8,11 +7,8 @@ import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -23,31 +19,21 @@ import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 
 import com.example.manager_room.R;
-import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.repository.LoadState;
-import com.example.manager_room.data.model.UserProfile;
 import com.example.manager_room.databinding.FragmentAdminRoomListBinding;
 import com.example.manager_room.databinding.ItemFormFieldBinding;
 import com.example.manager_room.util.DialogUtils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.tabs.TabLayout;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 
 public class AdminRoomListFragment extends Fragment {
     private FragmentAdminRoomListBinding binding;
     private AdminViewModel adminViewModel;
     private RoomAdapter adapter;
-    private List<UserProfile> tenantList = new ArrayList<>();
-    private List<Contract> activeContracts = new ArrayList<>();
     private List<RentalRoom> allRooms = new ArrayList<>();
     private String query = "";
     private int tabIndex = 0;
@@ -63,19 +49,15 @@ public class AdminRoomListFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        adminViewModel = new ViewModelProvider(this).get(AdminViewModel.class);
+        // Dùng chung ViewModel của Activity với Chi tiết phòng để không nhân đôi listener Firestore
+        adminViewModel = new ViewModelProvider(requireActivity()).get(AdminViewModel.class);
 
         adapter = new RoomAdapter(room -> {
-            if ("AVAILABLE".equals(room.getStatus())) {
-                showAssignTenantDialog(room);
-            } else if ("RENTED".equals(room.getStatus())) {
-                Bundle args = new Bundle();
-                args.putString("roomId", room.getId());
-                NavHostFragment.findNavController(this)
-                        .navigate(R.id.navigation_admin_room_detail, args);
-            } else {
-                toast(getString(R.string.room_maintenance_toast));
-            }
+            // Mọi trạng thái (trống, đang thuê, bảo trì) đều mở Chi tiết phòng
+            Bundle args = new Bundle();
+            args.putString("roomId", room.getId());
+            NavHostFragment.findNavController(this)
+                    .navigate(R.id.navigation_admin_room_detail, args);
         });
         adapter.setOnRoomLongClickListener(room ->
                 RoomDialogs.showEdit(this, room, allRooms, adminViewModel));
@@ -100,14 +82,6 @@ public class AdminRoomListFragment extends Fragment {
                 allRooms = rooms;
                 applyFilter();
             }
-        });
-
-        adminViewModel.getAllTenants().observe(getViewLifecycleOwner(), tenants -> {
-            if (tenants != null) tenantList = tenants;
-        });
-
-        adminViewModel.getActiveContracts().observe(getViewLifecycleOwner(), contracts -> {
-            if (contracts != null) activeContracts = contracts;
         });
 
         binding.tabRooms.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -158,122 +132,32 @@ public class AdminRoomListFragment extends Fragment {
         }
     }
 
-    // ---------- Hợp đồng cho phòng trống ----------
-    private void showAssignTenantDialog(RentalRoom room) {
-        if (tenantList.isEmpty()) {
-            toast("Chưa có người thuê nào đăng ký tài khoản!");
-            return;
-        }
-
-        // Bỏ người thuê đã có hợp đồng đang hiệu lực
-        Set<String> busy = new HashSet<>();
-        for (Contract c : activeContracts) busy.add(c.getTenantId());
-        final List<UserProfile> candidates = new ArrayList<>();
-        for (UserProfile u : tenantList) {
-            if (!busy.contains(u.getUid())) candidates.add(u);
-        }
-        if (candidates.isEmpty()) {
-            toast("Tất cả người thuê đã có hợp đồng đang hiệu lực!");
-            return;
-        }
-
-        LinearLayout container = newContainer();
-        ScrollView scroll = new ScrollView(requireContext());
-        scroll.addView(container);
-
-        TextView label = new TextView(requireContext());
-        label.setText("Người thuê");
-        label.setTypeface(label.getTypeface(), Typeface.BOLD);
-        label.setPadding(0, 24, 0, 8);
-        container.addView(label);
-
-        List<String> names = new ArrayList<>();
-        for (UserProfile u : candidates) {
-            names.add(u.getFullName() + " (" + u.getPhone() + ")");
-        }
-        Spinner spinnerTenant = new Spinner(requireContext());
-        ArrayAdapter<String> tenantAdapter = new ArrayAdapter<>(requireContext(),
-                android.R.layout.simple_spinner_item, names);
-        tenantAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinnerTenant.setAdapter(tenantAdapter);
-        container.addView(spinnerTenant);
-
-        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        Calendar cal = Calendar.getInstance();
-        String today = f.format(cal.getTime());
-        cal.add(Calendar.YEAR, 1);
-        String nextYear = f.format(cal.getTime());
-
-        ItemFormFieldBinding fStart = addField(container, "Ngày bắt đầu (yyyy-MM-dd)", InputType.TYPE_CLASS_TEXT, today);
-        ItemFormFieldBinding fEnd = addField(container, "Ngày kết thúc (yyyy-MM-dd)", InputType.TYPE_CLASS_TEXT, nextYear);
-        ItemFormFieldBinding fDeposit = addField(container, "Tiền cọc (VNĐ)", InputType.TYPE_CLASS_NUMBER,
-                String.valueOf((long) room.getPrice()));
-
-        DialogUtils.showForm(new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Tạo hợp đồng cho " + room.getRoomNumber())
-                .setView(scroll)
-                .setPositiveButton("Tạo hợp đồng", (d, w) -> {
-                    int pos = spinnerTenant.getSelectedItemPosition();
-                    if (pos < 0) return;
-                    String start = fStart.etFieldValue.getText().toString().trim();
-                    String end = fEnd.etFieldValue.getText().toString().trim();
-                    String depositStr = fDeposit.etFieldValue.getText().toString().trim();
-
-                    if (!isValidDateRange(start, end)) {
-                        toast("Ngày không hợp lệ hoặc ngày kết thúc không sau ngày bắt đầu!");
-                        return;
-                    }
-                    double deposit;
-                    try {
-                        deposit = depositStr.isEmpty() ? room.getPrice() : Double.parseDouble(depositStr);
-                    } catch (NumberFormatException e) {
-                        toast("Tiền cọc không hợp lệ!");
-                        return;
-                    }
-
-                    adminViewModel.createContract(room.getId(), room.getRoomNumber(), candidates.get(pos),
-                            start, end, room.getPrice(), deposit, "Thanh toán đầu tháng",
-                            new AdminViewModel.ActionCallback() {
-                                @Override
-                                public void onSuccess() {
-                                    toast("Lập hợp đồng thành công cho " + room.getRoomNumber() + "!");
-                                }
-
-                                @Override
-                                public void onError(String error) {
-                                    toast(error);
-                                }
-                            });
-                })
-                .setNegativeButton("Hủy", null));
-    }
-
     // ---------- Thêm phòng ----------
     private void showAddRoomDialog() {
         LinearLayout container = newContainer();
         ScrollView scroll = new ScrollView(requireContext());
         scroll.addView(container);
 
-        ItemFormFieldBinding fNumber = addField(container, "Số phòng (vd: P105)",
+        ItemFormFieldBinding fNumber = addField(container, R.string.room_f_number,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, "");
-        ItemFormFieldBinding fPrice = addField(container, "Giá phòng (VNĐ/tháng)", InputType.TYPE_CLASS_NUMBER, "");
-        ItemFormFieldBinding fArea = addField(container, "Diện tích (m²)",
+        ItemFormFieldBinding fPrice = addField(container, R.string.room_f_price, InputType.TYPE_CLASS_NUMBER, "");
+        ItemFormFieldBinding fArea = addField(container, R.string.room_f_area,
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "");
 
         DialogUtils.showForm(new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Thêm phòng mới")
+                .setTitle(R.string.room_add_title)
                 .setView(scroll)
-                .setPositiveButton("Thêm", (d, w) -> {
+                .setPositiveButton(R.string.room_add_ok, (d, w) -> {
                     String roomNum = fNumber.etFieldValue.getText().toString().trim();
                     String priceStr = fPrice.etFieldValue.getText().toString().trim();
                     String areaStr = fArea.etFieldValue.getText().toString().trim();
 
                     if (roomNum.isEmpty() || priceStr.isEmpty() || areaStr.isEmpty()) {
-                        toast("Vui lòng nhập đủ thông tin!");
+                        toast(getString(R.string.room_err_fill_all));
                         return;
                     }
                     if (RoomDialogs.isDuplicate(allRooms, roomNum, null)) {
-                        toast("Số phòng đã tồn tại!");
+                        toast(getString(R.string.room_err_dup));
                         return;
                     }
                     double price, area;
@@ -281,18 +165,18 @@ public class AdminRoomListFragment extends Fragment {
                         price = Double.parseDouble(priceStr);
                         area = Double.parseDouble(areaStr);
                     } catch (NumberFormatException e) {
-                        toast("Giá hoặc diện tích không hợp lệ!");
+                        toast(getString(R.string.room_err_number_format));
                         return;
                     }
                     if (price <= 0 || area <= 0) {
-                        toast("Giá và diện tích phải lớn hơn 0!");
+                        toast(getString(R.string.room_err_positive));
                         return;
                     }
 
                     adminViewModel.addRoom(roomNum, price, area, new AdminViewModel.ActionCallback() {
                         @Override
                         public void onSuccess() {
-                            toast("Thêm phòng thành công!");
+                            toast(getString(R.string.room_added));
                         }
 
                         @Override
@@ -301,7 +185,7 @@ public class AdminRoomListFragment extends Fragment {
                         }
                     });
                 })
-                .setNegativeButton("Hủy", null));
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     // ---------- Tiện ích ----------
@@ -313,25 +197,13 @@ public class AdminRoomListFragment extends Fragment {
         return c;
     }
 
-    private ItemFormFieldBinding addField(LinearLayout container, String label, int inputType, String value) {
+    private ItemFormFieldBinding addField(LinearLayout container, int labelRes, int inputType, String value) {
         ItemFormFieldBinding f = ItemFormFieldBinding.inflate(getLayoutInflater(), container, false);
-        f.tvFieldLabel.setText(label);
+        f.tvFieldLabel.setText(labelRes);
         f.etFieldValue.setInputType(inputType);
         f.etFieldValue.setText(value);
         container.addView(f.getRoot());
         return f;
-    }
-
-    private boolean isValidDateRange(String start, String end) {
-        try {
-            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-            f.setLenient(false);
-            Date s = f.parse(start);
-            Date e = f.parse(end);
-            return s != null && e != null && e.after(s);
-        } catch (Exception ex) {
-            return false;
-        }
     }
 
     private void toast(String message) {

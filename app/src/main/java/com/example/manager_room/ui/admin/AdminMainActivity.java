@@ -38,7 +38,8 @@ public class AdminMainActivity extends AppCompatActivity {
             navController = navHostFragment.getNavController();
             AppBarConfiguration appBarConfig = new AppBarConfiguration.Builder(
                     R.id.navigation_admin_dashboard, R.id.navigation_admin_rooms,
-                    R.id.navigation_admin_meter, R.id.navigation_admin_invoices).build();
+                    R.id.navigation_admin_meter, R.id.navigation_admin_invoices,
+                    R.id.navigation_admin_tenants).build();
             NavigationUI.setupWithNavController(binding.toolbarAdmin, navController, appBarConfig);;
             NavigationUI.setupWithNavController(binding.bottomNavigationAdmin, navController);
         }

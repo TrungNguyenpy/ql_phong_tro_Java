@@ -16,4 +16,8 @@
         android:id="@+id/navigation_admin_invoices"
         android:icon="@drawable/ic_receipt"
         android:title="Hóa đơn" />
+    <item
+        android:id="@+id/navigation_admin_tenants"
+        android:icon="@drawable/ic_people"
+        android:title="@string/nav_tenants" />
 </menu>

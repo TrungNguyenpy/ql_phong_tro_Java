@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.entity.MeterReading;
@@ -27,6 +28,7 @@ import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.WriteBatch;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
@@ -39,7 +41,7 @@ public class AdminViewModel extends AndroidViewModel {
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
     private final FirestoreListLiveData<RentalRoom> rooms;
     private final FirestoreListLiveData<Invoice> invoices;
-    private final LiveData<List<UserProfile>> tenants;
+    private final FirestoreListLiveData<UserProfile> tenants;
     private final LiveData<List<Contract>> activeContracts;
 
     public interface ActionCallback {
@@ -54,6 +56,27 @@ public class AdminViewModel extends AndroidViewModel {
 
     public interface TenantDetailsCallback {
         void onLoaded(UserProfile tenant, Contract contract);
+        void onError(String error);
+    }
+
+    public interface ContractsCallback {
+        void onLoaded(List<Contract> contracts);
+        void onError(String error);
+    }
+
+    public static class DeleteInfo {
+        public int contractCount;
+        public int invoiceCount;
+    }
+
+    public interface DeleteInfoCallback {
+        void onLoaded(DeleteInfo info);
+        void onError(String error);
+    }
+
+    // base64 = null nghĩa là phòng chưa có ảnh
+    public interface ImageCallback {
+        void onLoaded(String base64);
         void onError(String error);
     }
 
@@ -84,6 +107,10 @@ public class AdminViewModel extends AndroidViewModel {
     public LiveData<List<Invoice>> getAllInvoices() { return invoices; }
 
     public LiveData<List<UserProfile>> getAllTenants() { return tenants; }
+
+    public LiveData<LoadState> getTenantsState() { return tenants.getState(); }
+
+    public void retryTenants() { tenants.retry(); }
 
     public LiveData<List<Contract>> getActiveContracts() { return activeContracts; }
 
@@ -207,6 +234,7 @@ public class AdminViewModel extends AndroidViewModel {
         public boolean hasCurrentInvoice;   // đã có hóa đơn kỳ hiện tại của hợp đồng
         public int unpaidCount;
         public double unpaidTotal;
+        public List<String> unpaidInvoiceIds = new ArrayList<>();   // để trừ vào cọc khi quyết toán
     }
 
     public interface MoveOutInfoCallback {
@@ -232,6 +260,7 @@ public class AdminViewModel extends AndroidViewModel {
                     if (!inv.isPaid()) {
                         info.unpaidCount++;
                         info.unpaidTotal += inv.getTotalAmount();
+                        info.unpaidInvoiceIds.add(d.getId());
                     }
                 }
                 callback.onLoaded(info);
@@ -239,13 +268,27 @@ public class AdminViewModel extends AndroidViewModel {
         }).addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
-    // Hợp đồng ACTIVE -> TERMINATED và phòng RENTED -> AVAILABLE trong cùng một transaction
+    // Trả phòng không quyết toán thêm (giữ để tương thích): khấu trừ 0, không ghi chú, không trừ hóa đơn
     public void terminateContract(String roomId, String contractId, ActionCallback callback) {
+        terminateContract(roomId, contractId, 0, "", false, null, callback);
+    }
+
+    // Trả phòng + quyết toán cọc trong MỘT transaction (Phần 3B):
+    //  - hợp đồng ACTIVE -> EXPIRED (hôm nay >= endDate) hoặc TERMINATED (trả phòng trước hạn),
+    //    ghi endedAt, depositRefund = cọc - (hóa đơn chưa thu đã trừ vào cọc) - khấu trừ khác,
+    //    deductions, settlementNote;
+    //  - nếu applyUnpaidToDeposit: các hóa đơn chưa thu trong unpaidInvoiceIds (thuộc hợp đồng này) được đánh dấu đã thu;
+    //  - phòng RENTED -> AVAILABLE.
+    public void terminateContract(String roomId, String contractId, double deductions, String note,
+                                  boolean applyUnpaidToDeposit, List<String> unpaidInvoiceIds,
+                                  ActionCallback callback) {
         DocumentReference roomRef = db.collection("rooms").document(roomId);
         DocumentReference contractRef = db.collection("contracts").document(contractId);
         final String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        final String cleanNote = note == null ? "" : note.trim();
 
         db.runTransaction(tx -> {
+                    // Mọi lần đọc phải đứng trước các lần ghi
                     DocumentSnapshot contract = tx.get(contractRef);
                     DocumentSnapshot room = tx.get(roomRef);
                     if (!contract.exists() || !"ACTIVE".equals(contract.getString("status"))) {
@@ -256,11 +299,77 @@ public class AdminViewModel extends AndroidViewModel {
                         throw new FirebaseFirestoreException("Không tìm thấy phòng!",
                                 FirebaseFirestoreException.Code.FAILED_PRECONDITION);
                     }
-                    tx.update(contractRef, "status", "TERMINATED", "endedAt", today);
+                    double deposit = contract.getDouble("deposit") == null ? 0 : contract.getDouble("deposit");
+
+                    double applied = 0;
+                    List<DocumentReference> toPay = new ArrayList<>();
+                    if (applyUnpaidToDeposit && unpaidInvoiceIds != null) {
+                        for (String id : unpaidInvoiceIds) {
+                            DocumentReference ref = db.collection("invoices").document(id);
+                            DocumentSnapshot inv = tx.get(ref);
+                            if (inv.exists() && !Boolean.TRUE.equals(inv.getBoolean("paid"))
+                                    && contractId.equals(inv.getString("contractId"))) {
+                                Double total = inv.getDouble("totalAmount");
+                                applied += total == null ? 0 : total;
+                                toPay.add(ref);
+                            }
+                        }
+                    }
+
+                    String endDate = contract.getString("endDate");
+                    boolean reachedEnd = endDate != null && !endDate.isEmpty() && today.compareTo(endDate) >= 0;
+
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("status", reachedEnd ? "EXPIRED" : "TERMINATED");
+                    updates.put("endedAt", today);
+                    updates.put("deductions", deductions);
+                    updates.put("depositRefund", deposit - applied - deductions);
+                    updates.put("settlementNote", cleanNote);
+                    tx.update(contractRef, updates);
+                    for (DocumentReference ref : toPay) tx.update(ref, "paid", true);
                     tx.update(roomRef, "status", "AVAILABLE");
                     return null;
                 }).addOnSuccessListener(v -> callback.onSuccess())
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // ---------- Gia hạn hợp đồng (Phần 3B) ----------
+    // Gia hạn ngay trên hợp đồng ACTIVE: đổi endDate (phải sau endDate hiện tại), cập nhật giá thuê, renewCount + 1
+    public void renewContract(String contractId, String newEndDate, double newPrice, ActionCallback callback) {
+        DocumentReference contractRef = db.collection("contracts").document(contractId);
+        db.runTransaction(tx -> {
+                    DocumentSnapshot contract = tx.get(contractRef);
+                    if (!contract.exists() || !"ACTIVE".equals(contract.getString("status"))) {
+                        throw new FirebaseFirestoreException(str(R.string.rn_err_not_active),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    String oldEnd = contract.getString("endDate");
+                    if (oldEnd != null && !oldEnd.isEmpty() && newEndDate.compareTo(oldEnd) <= 0) {
+                        throw new FirebaseFirestoreException(str(R.string.rn_err_not_after_stored),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    Long count = contract.getLong("renewCount");
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("endDate", newEndDate);
+                    updates.put("rentalPrice", newPrice);
+                    updates.put("renewCount", (count == null ? 0 : count) + 1);
+                    tx.update(contractRef, updates);
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Lịch sử thuê của một người (mới nhất trước); chỉ truy vấn điều kiện bằng nhau, sắp xếp trong Java
+    public void loadContractsByTenant(String tenantId, ContractsCallback callback) {
+        db.collection("contracts").whereEqualTo("tenantId", tenantId).get().addOnSuccessListener(snap -> {
+            List<Contract> list = new ArrayList<>();
+            for (DocumentSnapshot d : snap.getDocuments()) {
+                Contract c = d.toObject(Contract.class);
+                if (c != null) list.add(c);
+            }
+            Collections.sort(list, (a, b) -> safe(b.getStartDate()).compareTo(safe(a.getStartDate())));
+            callback.onLoaded(list);
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
     public void getTenantDetailsByRoom(String roomId, TenantDetailsCallback callback) {
@@ -530,6 +639,116 @@ public class AdminViewModel extends AndroidViewModel {
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 
+    // ---------- Bảo trì / xóa phòng (Phần 3A) ----------
+    // AVAILABLE <-> MAINTENANCE trong transaction. Phòng đang thuê phải trả phòng trước.
+    public void setMaintenance(String roomId, boolean maintenance, ActionCallback callback) {
+        DocumentReference roomRef = db.collection("rooms").document(roomId);
+        db.runTransaction(tx -> {
+                    DocumentSnapshot room = tx.get(roomRef);
+                    if (!room.exists()) {
+                        throw new FirebaseFirestoreException(str(R.string.rd_err_room_gone),
+                                FirebaseFirestoreException.Code.NOT_FOUND);
+                    }
+                    String status = room.getString("status");
+                    if (maintenance && !"AVAILABLE".equals(status)) {
+                        throw new FirebaseFirestoreException(str(R.string.rd_err_maint_on_state),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    if (!maintenance && !"MAINTENANCE".equals(status)) {
+                        throw new FirebaseFirestoreException(str(R.string.rd_err_maint_off_state),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    tx.update(roomRef, "status", maintenance ? "MAINTENANCE" : "AVAILABLE");
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Số hợp đồng và hóa đơn của phòng, để báo cho Admin biết lịch sử nào còn lại sau khi xóa phòng
+    public void loadDeleteInfo(String roomId, DeleteInfoCallback callback) {
+        Task<QuerySnapshot> contractsTask = db.collection("contracts").whereEqualTo("roomId", roomId).get();
+        Task<QuerySnapshot> invoicesTask = db.collection("invoices").whereEqualTo("roomId", roomId).get();
+        Tasks.whenAllSuccess(contractsTask, invoicesTask).addOnSuccessListener(results -> {
+            DeleteInfo info = new DeleteInfo();
+            info.contractCount = ((QuerySnapshot) results.get(0)).size();
+            info.invoiceCount = ((QuerySnapshot) results.get(1)).size();
+            callback.onLoaded(info);
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Chỉ xóa khi không có hợp đồng ACTIVE. Xóa phòng + khóa số phòng + ảnh trong một transaction.
+    // Hợp đồng, hóa đơn, chỉ số điện nước cũ được giữ làm lịch sử (đã có bản sao số phòng).
+    public void deleteRoom(String roomId, ActionCallback callback) {
+        activeContractQuery(roomId).get().addOnSuccessListener(snap -> {
+            if (!snap.isEmpty()) {
+                callback.onError(str(R.string.rd_err_delete_rented));
+                return;
+            }
+            DocumentReference roomRef = db.collection("rooms").document(roomId);
+            db.runTransaction(tx -> {
+                        DocumentSnapshot room = tx.get(roomRef);
+                        if (!room.exists()) {
+                            throw new FirebaseFirestoreException(str(R.string.rd_err_room_gone),
+                                    FirebaseFirestoreException.Code.NOT_FOUND);
+                        }
+                        if ("RENTED".equals(room.getString("status"))) {
+                            throw new FirebaseFirestoreException(str(R.string.rd_err_delete_rented),
+                                    FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                        }
+                        String number = room.getString("roomNumber");
+                        DocumentReference lockRef = number == null ? null
+                                : db.collection("roomNumbers").document(lockKey(number));
+                        DocumentSnapshot lock = lockRef == null ? null : tx.get(lockRef);
+
+                        if (lock != null && lock.exists() && roomId.equals(lock.getString("roomId"))) {
+                            tx.delete(lockRef);
+                        }
+                        tx.delete(db.collection("roomImages").document(roomId));
+                        tx.delete(roomRef);
+                        return null;
+                    }).addOnSuccessListener(v -> callback.onSuccess())
+                    .addOnFailureListener(e -> callback.onError(errorText(e)));
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Lịch sử hợp đồng của phòng (mới nhất trước); chỉ truy vấn điều kiện bằng nhau, sắp xếp trong Java
+    public void loadContractsByRoom(String roomId, ContractsCallback callback) {
+        db.collection("contracts").whereEqualTo("roomId", roomId).get().addOnSuccessListener(snap -> {
+            List<Contract> list = new ArrayList<>();
+            for (DocumentSnapshot d : snap.getDocuments()) {
+                Contract c = d.toObject(Contract.class);
+                if (c != null) list.add(c);
+            }
+            Collections.sort(list, (a, b) -> safe(b.getStartDate()).compareTo(safe(a.getStartDate())));
+            callback.onLoaded(list);
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // ---------- Ảnh phòng (Phần 3A): roomImages/{roomId} = {data, bytes, updatedAt} ----------
+    // Chỉ đọc đúng 1 tài liệu, và chỉ khi mở chi tiết phòng (không nằm trong rooms nên danh sách không tải ảnh)
+    public void loadRoomImage(String roomId, ImageCallback callback) {
+        db.collection("roomImages").document(roomId).get().addOnSuccessListener(doc ->
+                callback.onLoaded(doc.exists() ? doc.getString("data") : null)
+        ).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // base64 phải có độ dài <= RoomImageUtils.MAX_BASE64_CHARS (Rules chặn thêm ở máy chủ)
+    public void saveRoomImage(String roomId, String base64, int jpegBytes, ActionCallback callback) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("data", base64);
+        data.put("bytes", (long) jpegBytes);
+        data.put("updatedAt", System.currentTimeMillis());
+        db.collection("roomImages").document(roomId).set(data)
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    public void deleteRoomImage(String roomId, ActionCallback callback) {
+        db.collection("roomImages").document(roomId).delete()
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
     // ---------- Tiện ích ----------
     private Query activeContractQuery(String roomId) {
         return db.collection("contracts").whereEqualTo("roomId", roomId)
@@ -553,6 +772,14 @@ public class AdminViewModel extends AndroidViewModel {
         } catch (NumberFormatException e) {
             return 0;
         }
+    }
+
+    private String str(int resId) {
+        return getApplication().getString(resId);
+    }
+
+    private static String safe(String v) {
+        return v == null ? "" : v;
     }
 
     private static String lockKey(String number) {

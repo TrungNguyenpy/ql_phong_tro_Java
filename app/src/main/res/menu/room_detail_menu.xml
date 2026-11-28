@@ -4,6 +4,6 @@
     <item
         android:id="@+id/action_edit_room"
         android:icon="@drawable/ic_edit"
-        android:title="Sửa phòng"
+        android:title="@string/rd_menu_edit"
         app:showAsAction="always" />
 </menu>

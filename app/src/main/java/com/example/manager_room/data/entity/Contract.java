@@ -16,6 +16,11 @@ public class Contract {
     private String terms;
     private String status;       // "ACTIVE", "EXPIRED", "TERMINATED"
     private String endedAt = "";  // yyyy-MM-dd, ngày trả phòng thực tế (rỗng nếu chưa trả)
+    // Phần 3B (mọi trường có giá trị mặc định để không làm hỏng tài liệu cũ)
+    private int renewCount = 0;          // số lần đã gia hạn
+    private double depositRefund = 0;    // quyết toán cọc: số hoàn lại cho người thuê (âm = người thuê còn thiếu)
+    private double deductions = 0;       // khấu trừ khác khi trả phòng (hư hỏng, mất đồ...)
+    private String settlementNote = "";  // ghi chú quyết toán
 
     public Contract() { }
 
@@ -43,4 +48,12 @@ public class Contract {
     public void setStatus(String status) { this.status = status; }
     public String getEndedAt() { return endedAt; }
     public void setEndedAt(String endedAt) { this.endedAt = endedAt; }
+    public int getRenewCount() { return renewCount; }
+    public void setRenewCount(int renewCount) { this.renewCount = renewCount; }
+    public double getDepositRefund() { return depositRefund; }
+    public void setDepositRefund(double depositRefund) { this.depositRefund = depositRefund; }
+    public double getDeductions() { return deductions; }
+    public void setDeductions(double deductions) { this.deductions = deductions; }
+    public String getSettlementNote() { return settlementNote; }
+    public void setSettlementNote(String settlementNote) { this.settlementNote = settlementNote; }
 }
