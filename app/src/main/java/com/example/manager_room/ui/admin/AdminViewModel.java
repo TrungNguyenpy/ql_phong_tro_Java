@@ -283,6 +283,12 @@ public class AdminViewModel extends AndroidViewModel {
                     .whereEqualTo("year", year)
                     .limit(1).get().addOnSuccessListener(existing -> {
                         if (!existing.isEmpty()) {
+                            DocumentSnapshot oldInvoice = existing.getDocuments().get(0);
+                            if (Boolean.TRUE.equals(oldInvoice.getBoolean("paid"))) {
+                                callback.onError("Hóa đơn tháng " + month + "/" + year
+                                        + " đã thu tiền, không thể tạo lại!");
+                                return;
+                            }
                             Map<String, Object> updates = new HashMap<>();
                             updates.put("meterReadingId", readingId);
                             updates.put("roomNumber", roomNumber);
