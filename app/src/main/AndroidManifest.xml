@@ -9,15 +9,19 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Manager_room">
 
-        <!-- Đặt LoginActivity làm màn hình khởi chạy đầu tiên -->
         <activity
-            android:name=".ui.auth.LoginActivity"
-            android:exported="true">
+            android:name=".ui.auth.SplashActivity"
+            android:exported="true"
+            android:theme="@style/Theme.App.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.auth.LoginActivity"
+            android:exported="false" />
 
         <!-- Thêm ContractActivity tách biệt đúng cú pháp -->
         <activity

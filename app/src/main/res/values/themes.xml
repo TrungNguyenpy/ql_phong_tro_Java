@@ -122,4 +122,20 @@
         <item name="android:paddingTop">2dp</item>
     </style>
 
+    <!-- Màn khởi động (đổi sang Theme.Manager_room sau khi hiện xong) -->
+    <style name="Theme.App.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bg_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.Manager_room</item>
+    </style>
+
+    <!-- Banner thông báo trong form (lỗi/thành công), màu đặt bằng FormUtils.showBanner -->
+    <style name="Widget.App.Banner" parent="TextAppearance.App.Body">
+        <item name="android:background">@drawable/bg_rounded_sq_12</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:accessibilityLiveRegion">polite</item>
+    </style>
+
 </resources>

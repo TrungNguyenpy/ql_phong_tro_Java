@@ -38,4 +38,9 @@
         android:name="com.example.manager_room.ui.admin.AdminInvoiceCreateFragment"
         android:label="Tạo hóa đơn" />
 
+    <fragment
+        android:id="@+id/navigation_admin_profile"
+        android:name="com.example.manager_room.ui.user.UserProfileFragment"
+        android:label="Hồ sơ" />
+
 </navigation>

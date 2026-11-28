@@ -3,23 +3,39 @@ package com.example.manager_room.ui.auth;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.Patterns;
+import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.manager_room.R;
 import com.example.manager_room.databinding.ActivityLoginBinding;
 import com.example.manager_room.databinding.ItemFormFieldBinding;
+import com.example.manager_room.ui.admin.AdminMainActivity;
+import com.example.manager_room.ui.user.UserMainActivity;
 import com.example.manager_room.util.DialogUtils;
+import com.example.manager_room.util.FormUtils;
 import com.example.manager_room.util.SessionManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.firebase.auth.FirebaseAuth;
 
 public class LoginActivity extends AppCompatActivity {
     private ActivityLoginBinding binding;
     private AuthViewModel authViewModel;
     private SessionManager sessionManager;
+
+    // Đăng ký xong thì điền sẵn email và hiện thông báo thành công
+    private final ActivityResultLauncher<Intent> registerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    binding.etUsername.setText(result.getData().getStringExtra(RegisterActivity.EXTRA_EMAIL));
+                    binding.etPassword.setText("");
+                    FormUtils.showBanner(binding.tvAuthBanner, getString(R.string.register_success), false);
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -28,52 +44,62 @@ public class LoginActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         sessionManager = new SessionManager(this);
-
-        // Chỉ tự động đăng nhập khi đã tick "Ghi nhớ" và Firebase vẫn còn phiên
-        boolean hasFirebaseUser = FirebaseAuth.getInstance().getCurrentUser() != null;
-        if (sessionManager.isLoggedIn() && hasFirebaseUser && sessionManager.isRemember()) {
-            navigateToMain(sessionManager.getRole());
-            return;
-        }
-        if (sessionManager.isLoggedIn() || hasFirebaseUser) {
-            sessionManager.clearSession();
-        }
-
         authViewModel = new ViewModelProvider(this).get(AuthViewModel.class);
         observeViewModel();
+        FormUtils.clearErrorOnType(binding.tilEmail, binding.tilPassword);
 
-        binding.btnLogin.setOnClickListener(v -> {
-            String email = binding.etUsername.getText().toString().trim();
-            String password = binding.etPassword.getText().toString().trim();
-            binding.btnLogin.setEnabled(false);
-            authViewModel.login(email, password);
-        });
-
+        binding.btnLogin.setOnClickListener(v -> attemptLogin());
         binding.tvRegisterLink.setOnClickListener(v ->
-                startActivity(new Intent(LoginActivity.this, RegisterActivity.class)));
+                registerLauncher.launch(new Intent(this, RegisterActivity.class)));
         binding.tvForgotPassword.setOnClickListener(v -> showForgotPasswordDialog());
+    }
+
+    private void attemptLogin() {
+        String email = FormUtils.text(binding.tilEmail);
+        String password = FormUtils.text(binding.tilPassword);
+        boolean ok = true;
+        if (email.isEmpty()) {
+            binding.tilEmail.setError(getString(R.string.err_email_required));
+            ok = false;
+        } else if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            binding.tilEmail.setError(getString(R.string.err_email_invalid));
+            ok = false;
+        }
+        if (password.isEmpty()) {
+            binding.tilPassword.setError(getString(R.string.err_password_required));
+            ok = false;
+        }
+        if (!ok) return;
+
+        binding.tvAuthBanner.setVisibility(View.GONE);
+        setLoading(true);
+        authViewModel.login(email, password);
+    }
+
+    private void setLoading(boolean loading) {
+        binding.progressAuth.setVisibility(loading ? View.VISIBLE : View.GONE);
+        binding.btnLogin.setEnabled(!loading);
+        binding.tilEmail.setEnabled(!loading);
+        binding.tilPassword.setEnabled(!loading);
     }
 
     private void observeViewModel() {
         authViewModel.getAuthSuccessState().observe(this, user -> {
             sessionManager.saveSession(user.getUid(), user.getRole());
             sessionManager.setRemember(binding.cbRemember.isChecked());
-            Toast.makeText(this, "Đăng nhập thành công!", Toast.LENGTH_SHORT).show();
             navigateToMain(user.getRole());
         });
-
         authViewModel.getErrorMessageState().observe(this, error -> {
-            binding.btnLogin.setEnabled(true);
-            Toast.makeText(this, error, Toast.LENGTH_SHORT).show();
+            setLoading(false);
+            FormUtils.showBanner(binding.tvAuthBanner, error, true);
         });
-
         authViewModel.getInfoMessageState().observe(this, info ->
-                Toast.makeText(this, info, Toast.LENGTH_LONG).show());
+                FormUtils.showBanner(binding.tvAuthBanner, info, false));
     }
 
     private void showForgotPasswordDialog() {
         ItemFormFieldBinding field = ItemFormFieldBinding.inflate(getLayoutInflater());
-        field.tvFieldLabel.setText("Email đã đăng ký");
+        field.tvFieldLabel.setText(R.string.forgot_email_label);
         field.etFieldValue.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         field.etFieldValue.setText(binding.etUsername.getText());
 
@@ -84,22 +110,17 @@ public class LoginActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         DialogUtils.showForm(new MaterialAlertDialogBuilder(this)
-                .setTitle("Quên mật khẩu")
-                .setMessage("Chúng tôi sẽ gửi email hướng dẫn đặt lại mật khẩu cho bạn.")
+                .setTitle(R.string.forgot_title)
+                .setMessage(R.string.forgot_message)
                 .setView(container)
-                .setPositiveButton("Gửi", (d, w) ->
+                .setPositiveButton(R.string.action_send, (d, w) ->
                         authViewModel.resetPassword(field.etFieldValue.getText().toString().trim()))
-                .setNegativeButton("Hủy", null));
+                .setNegativeButton(R.string.action_cancel, null));
     }
 
     private void navigateToMain(String role) {
-        Intent intent;
-        if ("ADMIN".equals(role)) {
-            intent = new Intent(this, com.example.manager_room.ui.admin.AdminMainActivity.class);
-        } else {
-            intent = new Intent(this, com.example.manager_room.ui.user.UserMainActivity.class);
-        }
-        startActivity(intent);
+        Class<?> target = "ADMIN".equals(role) ? AdminMainActivity.class : UserMainActivity.class;
+        startActivity(new Intent(this, target));
         finish();
     }
 }

@@ -16,10 +16,12 @@ import androidx.navigation.ui.AppBarConfiguration;
 import com.example.manager_room.R;
 import com.example.manager_room.databinding.ActivityAdminMainBinding;
 import com.example.manager_room.ui.auth.LoginActivity;
+import com.example.manager_room.util.EmailVerifyHelper;
 import com.example.manager_room.util.SessionManager;
 
 public class AdminMainActivity extends AppCompatActivity {
     private ActivityAdminMainBinding binding;
+    private NavController navController;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -28,11 +30,12 @@ public class AdminMainActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         setSupportActionBar(binding.toolbarAdmin);
+        EmailVerifyHelper.attachBanner(this, binding.verifyBanner.getRoot());
 
         NavHostFragment navHostFragment = (NavHostFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.nav_host_fragment_admin);
         if (navHostFragment != null) {
-            NavController navController = navHostFragment.getNavController();
+            navController = navHostFragment.getNavController();
             AppBarConfiguration appBarConfig = new AppBarConfiguration.Builder(
                     R.id.navigation_admin_dashboard, R.id.navigation_admin_rooms,
                     R.id.navigation_admin_meter, R.id.navigation_admin_invoices).build();
@@ -49,6 +52,13 @@ public class AdminMainActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == R.id.action_profile) {
+            if (navController != null && navController.getCurrentDestination() != null
+                    && navController.getCurrentDestination().getId() != R.id.navigation_admin_profile) {
+                navController.navigate(R.id.navigation_admin_profile);
+            }
+            return true;
+        }
         if (item.getItemId() == R.id.action_logout) {
             // Xóa phiên và về lại màn hình Đăng nhập
             SessionManager sessionManager = new SessionManager(this);

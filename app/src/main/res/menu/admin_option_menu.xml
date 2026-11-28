@@ -2,8 +2,12 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_profile"
+        android:title="@string/menu_profile"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_logout"
         android:icon="@android:drawable/ic_lock_power_off"
-        android:title="Đăng xuất"
+        android:title="@string/menu_logout"
         app:showAsAction="never" />
 </menu>

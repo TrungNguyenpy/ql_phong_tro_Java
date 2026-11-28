@@ -1,7 +1,9 @@
 package com.example.manager_room.data.repository;
 
 import android.app.Application;
+import android.content.Context;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.model.UserProfile;
 import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuth;
@@ -9,6 +11,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException;
+import com.google.firebase.FirebaseTooManyRequestsException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
@@ -32,12 +35,17 @@ public class UserRepository {
     private final FirebaseAuth auth = FirebaseAuth.getInstance();
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
 
-    public UserRepository(Application application) { }
+    private final Application app;
+
+    public UserRepository(Application application) {
+        this.app = application;
+        auth.setLanguageCode("vi");
+    }
 
     public void login(String email, String password, AuthCallback callback) {
         auth.signInWithEmailAndPassword(email, password)
                 .addOnSuccessListener(result -> loadProfile(result.getUser(), callback))
-                .addOnFailureListener(e -> callback.onError(mapError(e)));
+                .addOnFailureListener(e -> callback.onError(mapError(app, e)));
     }
 
     public void register(String email, String password, String fullName, String phone, AuthCallback callback) {
@@ -45,7 +53,7 @@ public class UserRepository {
                 .addOnSuccessListener(result -> {
                     FirebaseUser fu = result.getUser();
                     if (fu == null) {
-                        callback.onError("Không tạo được tài khoản!");
+                        callback.onError(app.getString(R.string.err_create_account));
                         return;
                     }
                     Map<String, Object> data = new HashMap<>();
@@ -58,18 +66,18 @@ public class UserRepository {
                     data.put("createdAt", FieldValue.serverTimestamp());
 
                     db.collection("users").document(fu.getUid()).set(data)
-                            .addOnSuccessListener(v -> callback.onSuccess(
-                                    new UserProfile(fu.getUid(), email, fullName, phone, "USER", "", "")))
+                            .addOnSuccessListener(v -> fu.sendEmailVerification().addOnCompleteListener(t ->
+                                    callback.onSuccess(new UserProfile(fu.getUid(), email, fullName, phone, "USER", "", ""))))
                             .addOnFailureListener(e -> {
                                 fu.delete(); // tránh tài khoản mồ côi khi ghi hồ sơ thất bại
-                                callback.onError(mapError(e));
+                                callback.onError(mapError(app, e));
                             });
                 })
                 .addOnFailureListener(e -> {
                     if (e instanceof FirebaseAuthInvalidCredentialsException) {
-                        callback.onError("Email không hợp lệ!");
+                        callback.onError(app.getString(R.string.err_email_invalid));
                     } else {
-                        callback.onError(mapError(e));
+                        callback.onError(mapError(app, e));
                     }
                 });
     }
@@ -77,26 +85,26 @@ public class UserRepository {
     public void sendPasswordReset(String email, ResultCallback callback) {
         auth.sendPasswordResetEmail(email)
                 .addOnSuccessListener(v -> callback.onSuccess())
-                .addOnFailureListener(e -> callback.onError(mapError(e)));
+                .addOnFailureListener(e -> callback.onError(mapError(app, e)));
     }
 
     private void loadProfile(FirebaseUser fu, AuthCallback callback) {
         if (fu == null) {
-            callback.onError("Không đăng nhập được!");
+            callback.onError(app.getString(R.string.err_auth_failed));
             return;
         }
         db.collection("users").document(fu.getUid()).get()
                 .addOnSuccessListener(doc -> {
                     if (!doc.exists()) {
                         auth.signOut();
-                        callback.onError("Tài khoản chưa có hồ sơ. Hãy liên hệ chủ trọ!");
+                        callback.onError(app.getString(R.string.err_no_profile));
                         return;
                     }
                     callback.onSuccess(fromDoc(fu.getUid(), doc));
                 })
                 .addOnFailureListener(e -> {
                     auth.signOut();
-                    callback.onError(mapError(e));
+                    callback.onError(mapError(app, e));
                 });
     }
 
@@ -111,12 +119,16 @@ public class UserRepository {
         return s == null ? "" : s;
     }
 
-    private String mapError(Exception e) {
-        if (e instanceof FirebaseAuthWeakPasswordException) return "Mật khẩu quá yếu (tối thiểu 6 ký tự)!";
-        if (e instanceof FirebaseAuthUserCollisionException) return "Email đã được đăng ký!";
+    public static String mapError(Context ctx, Exception e) {
+        if (e instanceof FirebaseAuthWeakPasswordException) return ctx.getString(R.string.err_weak_password);
+        if (e instanceof FirebaseAuthUserCollisionException) return ctx.getString(R.string.err_email_taken);
         if (e instanceof FirebaseAuthInvalidUserException
-                || e instanceof FirebaseAuthInvalidCredentialsException) return "Email hoặc mật khẩu không đúng!";
-        if (e instanceof FirebaseNetworkException) return "Không có kết nối mạng!";
-        return e.getMessage() != null ? e.getMessage() : "Đã xảy ra lỗi!";
+                && "ERROR_USER_DISABLED".equals(((FirebaseAuthInvalidUserException) e).getErrorCode()))
+            return ctx.getString(R.string.err_account_disabled);
+        if (e instanceof FirebaseAuthInvalidUserException
+                || e instanceof FirebaseAuthInvalidCredentialsException) return ctx.getString(R.string.err_bad_credentials);
+        if (e instanceof FirebaseTooManyRequestsException) return ctx.getString(R.string.err_too_many);
+        if (e instanceof FirebaseNetworkException) return ctx.getString(R.string.err_network);
+        return ctx.getString(R.string.err_generic);
     }
 }

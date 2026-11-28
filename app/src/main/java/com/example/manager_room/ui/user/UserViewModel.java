@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Transformations;
 
+import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.entity.MeterReading;
@@ -16,11 +17,15 @@ import com.example.manager_room.data.repository.FirestoreDocLiveData;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
+import com.example.manager_room.data.repository.UserRepository;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.EmailAuthProvider;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
+import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 
 import java.util.List;
 
@@ -29,12 +34,18 @@ public class UserViewModel extends AndroidViewModel {
     private final FirebaseAuth auth = FirebaseAuth.getInstance();
     private final String uid;
 
-    private final LiveData<UserProfile> currentUser;
+    private final FirestoreDocLiveData<UserProfile> currentUser;
     private final LiveData<Contract> activeContract;
     private final FirestoreListLiveData<Invoice> myInvoices;
 
     public interface UpdateCallback {
         void onSuccess();
+        void onError(String error);
+    }
+
+    public interface PasswordCallback {
+        void onSuccess();
+        void onWrongOldPassword();
         void onError(String error);
     }
 
@@ -63,6 +74,10 @@ public class UserViewModel extends AndroidViewModel {
 
     public LiveData<UserProfile> getCurrentUser() { return currentUser; }
 
+    public LiveData<LoadState> getCurrentUserState() { return currentUser.getState(); }
+
+    public void retryCurrentUser() { currentUser.retry(); }
+
     public LiveData<Contract> getActiveContract() { return activeContract; }
 
     public LiveData<List<Invoice>> getMyInvoices() { return myInvoices; }
@@ -90,37 +105,42 @@ public class UserViewModel extends AndroidViewModel {
     }
 
     public void updateProfile(String fullName, String phone, String identityCard, String address,
-                              String oldPass, String newPass, UpdateCallback callback) {
+                              UpdateCallback callback) {
         FirebaseUser user = auth.getCurrentUser();
         if (user == null) {
-            callback.onError("Chưa đăng nhập!");
+            callback.onError(getApplication().getString(R.string.err_not_logged_in));
             return;
         }
-        if (oldPass.isEmpty() != newPass.isEmpty()) {
-            callback.onError("Hãy nhập đủ cả mật khẩu cũ và mật khẩu mới!");
-            return;
-        }
-
-        Runnable saveProfile = () -> db.collection("users").document(user.getUid())
+        db.collection("users").document(user.getUid())
                 .update("fullName", fullName, "phone", phone,
                         "identityCard", identityCard, "address", address)
                 .addOnSuccessListener(v -> callback.onSuccess())
-                .addOnFailureListener(e -> callback.onError(
-                        e.getMessage() != null ? e.getMessage() : "Không cập nhật được hồ sơ!"));
+                .addOnFailureListener(e -> {
+                    int msg = R.string.err_profile_update;
+                    if (e instanceof FirebaseFirestoreException) {
+                        FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) e).getCode();
+                        if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) msg = R.string.state_error_permission;
+                        else if (code == FirebaseFirestoreException.Code.UNAVAILABLE) msg = R.string.err_network;
+                    }
+                    callback.onError(getApplication().getString(msg));
+                });
+    }
 
-        if (!oldPass.isEmpty()) {
-            if (newPass.length() < 6) {
-                callback.onError("Mật khẩu mới tối thiểu 6 ký tự!");
-                return;
-            }
-            AuthCredential credential = EmailAuthProvider.getCredential(user.getEmail(), oldPass);
-            user.reauthenticate(credential)
-                    .addOnSuccessListener(v -> user.updatePassword(newPass)
-                            .addOnSuccessListener(v2 -> saveProfile.run())
-                            .addOnFailureListener(e -> callback.onError("Không đổi được mật khẩu: " + e.getMessage())))
-                    .addOnFailureListener(e -> callback.onError("Mật khẩu cũ không chính xác!"));
-        } else {
-            saveProfile.run();
+    public void changePassword(String oldPass, String newPass, PasswordCallback callback) {
+        FirebaseUser user = auth.getCurrentUser();
+        if (user == null || user.getEmail() == null) {
+            callback.onError(getApplication().getString(R.string.err_not_logged_in));
+            return;
         }
+        AuthCredential credential = EmailAuthProvider.getCredential(user.getEmail(), oldPass);
+        user.reauthenticate(credential)
+                .addOnSuccessListener(v -> user.updatePassword(newPass)
+                        .addOnSuccessListener(v2 -> callback.onSuccess())
+                        .addOnFailureListener(e -> callback.onError(UserRepository.mapError(getApplication(), e))))
+                .addOnFailureListener(e -> {
+                    if (e instanceof FirebaseAuthInvalidCredentialsException
+                            || e instanceof FirebaseAuthInvalidUserException) callback.onWrongOldPassword();
+                    else callback.onError(UserRepository.mapError(getApplication(), e));
+                });
     }
 }
