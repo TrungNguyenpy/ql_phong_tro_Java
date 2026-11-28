@@ -76,15 +76,22 @@ public class RoomAdapter extends ListAdapter<RentalRoom, RoomAdapter.RoomViewHol
 
         public void bind(RentalRoom room, OnRoomClickListener listener, OnRoomLongClickListener longListener) {
             android.content.Context ctx = itemView.getContext();
-            boolean available = "AVAILABLE".equals(room.getStatus());
-            int color = ContextCompat.getColor(ctx, available ? R.color.status_red : R.color.status_green);
-            int bg = ContextCompat.getColor(ctx, available ? R.color.status_red_bg : R.color.status_green_bg);
+            String status = room.getStatus();
+            boolean available = "AVAILABLE".equals(status);
+            boolean rented = "RENTED".equals(status);
+            // Ba trạng thái: trống (đỏ), đang thuê (xanh), bảo trì hoặc giá trị khác (cam)
+            int colorRes = available ? R.color.status_red : (rented ? R.color.status_green : R.color.status_warning);
+            int bgRes = available ? R.color.status_red_bg : (rented ? R.color.status_green_bg : R.color.status_warning_bg);
+            int labelRes = available ? R.string.room_status_available
+                    : (rented ? R.string.room_status_rented : R.string.room_status_maintenance);
+            int color = ContextCompat.getColor(ctx, colorRes);
+            int bg = ContextCompat.getColor(ctx, bgRes);
 
             binding.tvRoomNumber.setText("Phòng " + room.getRoomNumber());
             binding.tvPrice.setText(String.format(new Locale("vi", "VN"), "%,.0fđ", room.getPrice()));
 
             binding.imgRoom.setImageTintList(ColorStateList.valueOf(color));
-            binding.tvStatus.setText(available ? "TRỐNG" : "ĐANG THUÊ");
+            binding.tvStatus.setText(labelRes);
             binding.tvStatus.setTextColor(color);
             binding.tvStatus.setBackgroundTintList(ColorStateList.valueOf(bg));
 

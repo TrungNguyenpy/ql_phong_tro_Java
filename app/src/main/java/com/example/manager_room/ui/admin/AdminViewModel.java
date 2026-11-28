@@ -39,7 +39,7 @@ import java.util.Map;
 public class AdminViewModel extends AndroidViewModel {
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
     private final FirestoreListLiveData<RentalRoom> rooms;
-    private final LiveData<List<Invoice>> invoices;
+    private final FirestoreListLiveData<Invoice> invoices;
     private final LiveData<List<UserProfile>> tenants;
     private final LiveData<List<Contract>> activeContracts;
 
@@ -77,6 +77,10 @@ public class AdminViewModel extends AndroidViewModel {
     public LiveData<LoadState> getRoomsState() { return rooms.getState(); }
 
     public void retryRooms() { rooms.retry(); }
+
+    public LiveData<LoadState> getInvoicesState() { return invoices.getState(); }
+
+    public void retryInvoices() { invoices.retry(); }
 
     public LiveData<List<Invoice>> getAllInvoices() { return invoices; }
 

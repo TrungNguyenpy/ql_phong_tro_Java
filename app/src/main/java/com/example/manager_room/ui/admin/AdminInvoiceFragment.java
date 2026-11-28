@@ -113,6 +113,16 @@ public class AdminInvoiceFragment extends Fragment {
                 NavHostFragment.findNavController(this).navigate(R.id.navigation_admin_invoice_create));
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (binding == null) return;
+        // Đi từ Tổng quan sang: chọn sẵn tab lọc (Chưa thu...) rồi xóa yêu cầu
+        int tab = new ViewModelProvider(requireActivity()).get(AdminNavState.class).consumeInvoiceTab();
+        TabLayout.Tab target = tab >= 0 ? binding.tabInvoices.getTabAt(tab) : null;
+        if (target != null) target.select();
+    }
+
     private void applyFilter() {
         if (binding == null) return;
         List<Invoice> result = new ArrayList<>();

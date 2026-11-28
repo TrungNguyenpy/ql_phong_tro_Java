@@ -1,84 +1,93 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_light"
-    android:fillViewport="true"
-    android:scrollbars="none">
+    android:background="@color/bg_light">
 
-    <LinearLayout
+    <ScrollView
+        android:id="@+id/scrollDashboard"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
-        <!-- Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="vertical"
+            android:padding="@dimen/screen_padding">
 
+            <!-- Header -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:layout_marginBottom="@dimen/space_l"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="Chào buổi sáng! 👋"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="14sp" />
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tvOwnerName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Chủ trọ"
-                    android:textColor="@color/text_primary"
-                    android:textSize="22sp"
-                    android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/tvGreeting"
+                        style="@style/TextAppearance.App.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/dash_greeting_morning"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tvOwnerName"
+                        style="@style/TextAppearance.App.Headline"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/dash_owner_default"
+                        android:textSize="22sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_notification"
+                    app:tint="@color/text_primary" />
             </LinearLayout>
 
-            <ImageView
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_notification"
-                app:tint="@color/text_primary" />
-        </LinearLayout>
+            <TextView
+                style="@style/Widget.App.SectionTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:text="@string/dash_section_overview" />
 
-        <TextView
-            style="@style/Widget.App.SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp"
-            android:text="Tổng quan khu trọ" />
-
-        <!-- Row 1 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+            <!-- Hàng 1: Tổng phòng / Phòng trống -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
 
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardTotalRooms"
                 style="@style/Widget.Custom.CardStat"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1">
+                android:layout_marginEnd="@dimen/space_s"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="@dimen/space_m">
 
                     <ImageView
                         android:layout_width="38dp"
@@ -86,6 +95,7 @@
                         android:background="@drawable/bg_rounded_sq_12"
                         android:backgroundTint="@color/stat_blue_bg"
                         android:contentDescription="@null"
+                        android:importantForAccessibility="no"
                         android:padding="8dp"
                         android:src="@drawable/ic_home"
                         app:tint="@color/stat_blue" />
@@ -95,28 +105,38 @@
                         style="@style/Widget.App.StatValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="0" />
+                        android:text="--" />
 
                     <TextView
                         style="@style/Widget.App.StatLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Tổng phòng" />
+                        android:text="@string/dash_total_rooms" />
+
+                    <TextView
+                        android:id="@+id/tvMaintenanceNote"
+                        style="@style/TextAppearance.App.Caption"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardAvailableRooms"
                 style="@style/Widget.Custom.CardStat"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1">
+                android:layout_marginStart="@dimen/space_s"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="@dimen/space_m">
 
                     <ImageView
                         android:layout_width="38dp"
@@ -124,6 +144,7 @@
                         android:background="@drawable/bg_rounded_sq_12"
                         android:backgroundTint="@color/stat_orange_bg"
                         android:contentDescription="@null"
+                        android:importantForAccessibility="no"
                         android:padding="8dp"
                         android:src="@drawable/ic_door_open"
                         app:tint="@color/stat_orange" />
@@ -133,41 +154,40 @@
                         style="@style/Widget.App.StatValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="0" />
+                        android:text="--" />
 
                     <TextView
                         style="@style/Widget.App.StatLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Phòng trống" />
+                        android:text="@string/dash_available_rooms" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
+            </LinearLayout>
 
-        <!-- Row 2 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+            <!-- Hàng 2: Đang thuê / Doanh thu tháng này -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_m"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
 
-            <!-- Thẻ "Đang thuê" đã thêm ID, clickable, focusable -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardRented"
-                android:clickable="true"
-                android:focusable="true"
                 style="@style/Widget.Custom.CardStat"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1">
+                android:layout_marginEnd="@dimen/space_s"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="@dimen/space_m">
 
                     <ImageView
                         android:layout_width="38dp"
@@ -175,6 +195,7 @@
                         android:background="@drawable/bg_rounded_sq_12"
                         android:backgroundTint="@color/status_green_bg"
                         android:contentDescription="@null"
+                        android:importantForAccessibility="no"
                         android:padding="8dp"
                         android:src="@drawable/ic_people"
                         app:tint="@color/status_green" />
@@ -184,32 +205,31 @@
                         style="@style/Widget.App.StatValue"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="0" />
+                        android:text="--" />
 
                     <TextView
                         style="@style/Widget.App.StatLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Đang thuê" />
+                        android:text="@string/dash_rented_rooms" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Thẻ "Doanh thu" đã thêm ID, clickable, focusable -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardRevenue"
-                android:clickable="true"
-                android:focusable="true"
                 style="@style/Widget.Custom.CardStat"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1">
+                android:layout_marginStart="@dimen/space_s"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="@dimen/space_m">
 
                     <ImageView
                         android:layout_width="38dp"
@@ -217,6 +237,7 @@
                         android:background="@drawable/bg_rounded_sq_12"
                         android:backgroundTint="@color/stat_indigo_bg"
                         android:contentDescription="@null"
+                        android:importantForAccessibility="no"
                         android:padding="8dp"
                         android:src="@drawable/ic_dollar"
                         app:tint="@color/stat_indigo" />
@@ -232,29 +253,93 @@
                         style="@style/Widget.App.StatLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Doanh thu" />
+                        android:text="@string/dash_revenue_month" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
+            </LinearLayout>
 
-        <!-- Cần xử lý -->
-        <TextView
-            style="@style/Widget.App.SectionTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="28dp"
-            android:layout_marginBottom="14dp"
-            android:text="Cần xử lý" />
+            <!-- Tỷ lệ lấp đầy -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardOccupancy"
+                style="@style/Widget.Custom.CardStat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_m"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_m">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/TextAppearance.App.Subtitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/dash_occupancy_title" />
+
+                        <TextView
+                            android:id="@+id/tvOccupancyPercent"
+                            style="@style/TextAppearance.App.Title"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="--" />
+                    </LinearLayout>
+
+                    <com.google.android.material.progressindicator.LinearProgressIndicator
+                        android:id="@+id/pbOccupancy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_s"
+                        android:max="100"
+                        android:progress="0"
+                        app:indicatorColor="@color/primary_slate_blue"
+                        app:trackColor="@color/stroke_light"
+                        app:trackCornerRadius="4dp"
+                        app:trackThickness="8dp" />
+
+                    <TextView
+                        android:id="@+id/tvOccupancyDetail"
+                        style="@style/Widget.App.StatLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_s"
+                        android:text="--" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Cần xử lý -->
+            <TextView
+                style="@style/Widget.App.SectionTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:layout_marginBottom="14dp"
+                android:text="@string/dash_section_todo" />
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardUnpaid"
             style="@style/Widget.Custom.CardStat"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_s"
+            android:clickable="true"
+            android:focusable="true">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
+                android:minHeight="@dimen/min_touch_target"
                 android:orientation="horizontal"
                 android:padding="14dp">
 
@@ -264,6 +349,7 @@
                     android:background="@drawable/bg_circle"
                     android:backgroundTint="@color/status_red_bg"
                     android:contentDescription="@null"
+                    android:importantForAccessibility="no"
                     android:padding="9dp"
                     android:src="@drawable/ic_alert_triangle"
                     app:tint="@color/status_red" />
@@ -276,21 +362,119 @@
                     android:orientation="vertical">
 
                     <TextView
+                        style="@style/TextAppearance.App.Subtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Hóa đơn chờ thu"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:text="@string/dash_unpaid_title" />
 
                     <TextView
                         android:id="@+id/tvUnpaidSummary"
                         style="@style/Widget.App.StatLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Hiện có 0 hóa đơn chưa thu tiền" />
+                        android:text="--" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-    </LinearLayout>
-</ScrollView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardExpiring"
+            style="@style/Widget.Custom.CardStat"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_s"
+            android:clickable="true"
+            android:focusable="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/min_touch_target"
+                android:orientation="horizontal"
+                android:padding="14dp">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_circle"
+                    android:backgroundTint="@color/status_warning_bg"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_contract"
+                    app:tint="@color/status_warning" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/TextAppearance.App.Subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/dash_expiring_title" />
+
+                    <TextView
+                        android:id="@+id/tvExpiringSummary"
+                        style="@style/Widget.App.StatLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="--" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+            <!-- Biểu đồ doanh thu 6 tháng -->
+            <TextView
+                style="@style/Widget.App.SectionTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_l"
+                android:layout_marginBottom="@dimen/space_s"
+                android:text="@string/dash_section_chart" />
+
+            <TextView
+                style="@style/TextAppearance.App.Label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:text="@string/dash_chart_hint" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.Custom.CardStat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="240dp"
+                    android:padding="@dimen/space_s">
+
+                    <com.github.mikephil.charting.charts.BarChart
+                        android:id="@+id/chartRevenue"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <TextView
+                        android:id="@+id/tvChartEmpty"
+                        style="@style/TextAppearance.App.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:text="@string/dash_chart_empty"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </ScrollView>
+
+    <com.example.manager_room.ui.common.StateView
+        android:id="@+id/stateDashboard"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

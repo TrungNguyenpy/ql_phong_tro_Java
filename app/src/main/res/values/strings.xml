@@ -155,4 +155,62 @@
     <string name="pw_old_wrong">Mật khẩu hiện tại không đúng</string>
     <string name="pw_same">Mật khẩu mới phải khác mật khẩu hiện tại</string>
     <string name="pw_changed">Đã đổi mật khẩu!</string>
+
+    <!-- ===== Phần 2: Tổng quan của chủ trọ ===== -->
+    <string name="dash_greeting_morning">Chào buổi sáng!</string>
+    <string name="dash_greeting_noon">Chào buổi trưa!</string>
+    <string name="dash_greeting_afternoon">Chào buổi chiều!</string>
+    <string name="dash_greeting_evening">Chào buổi tối!</string>
+    <string name="dash_owner_default">Chủ trọ</string>
+    <string name="dash_section_overview">Tổng quan khu trọ</string>
+    <string name="dash_total_rooms">Tổng phòng</string>
+    <string name="dash_available_rooms">Phòng trống</string>
+    <string name="dash_rented_rooms">Đang thuê</string>
+    <string name="dash_revenue_month">Doanh thu tháng này</string>
+    <string name="dash_maintenance_note">Bảo trì: %1$d</string>
+    <string name="dash_occupancy_title">Tỷ lệ lấp đầy</string>
+    <string name="dash_occupancy_detail">%1$d / %2$d phòng đang thuê</string>
+    <string name="dash_chart_percent_fmt">%1$d%%</string>
+    <string name="dash_occupancy_none">Chưa có phòng nào để tính</string>
+    <string name="dash_occupancy_cd">Tỷ lệ lấp đầy %1$d phần trăm</string>
+    <string name="dash_section_todo">Cần xử lý</string>
+    <string name="dash_unpaid_title">Hóa đơn chờ thu</string>
+    <string name="dash_unpaid_summary">%1$d hóa đơn chưa thu · tổng %2$s</string>
+    <string name="dash_unpaid_none">Không có hóa đơn nào chưa thu</string>
+    <string name="dash_expiring_title">Hợp đồng sắp hết hạn</string>
+    <string name="dash_expiring_summary">%1$d hợp đồng hết hạn trong 30 ngày tới</string>
+    <string name="dash_expiring_overdue">%1$d hợp đồng đã quá hạn</string>
+    <string name="dash_expiring_none">Không có hợp đồng nào sắp hết hạn</string>
+    <string name="dash_section_chart">Doanh thu 6 tháng</string>
+    <string name="dash_chart_hint">Bấm vào cột để xem hóa đơn của tháng đó</string>
+    <string name="dash_chart_empty">Chưa có hóa đơn nào trong 6 tháng gần đây</string>
+    <string name="dash_chart_cd">Biểu đồ doanh thu 6 tháng gần nhất, tháng này đã thu %1$s</string>
+    <string name="dash_paid">Đã thu</string>
+    <string name="dash_unpaid">Chưa thu</string>
+    <string name="dash_sheet_empty_default">Chưa có dữ liệu</string>
+    <string name="dash_sheet_rented_title">Phòng đang thuê</string>
+    <string name="dash_sheet_rented_sub">%1$d hợp đồng đang hiệu lực</string>
+    <string name="dash_ends_on">Hết hạn %1$s</string>
+    <string name="dash_sheet_rented_empty">Chưa có phòng nào đang được thuê</string>
+    <string name="dash_sheet_expiring_title">Hợp đồng sắp hết hạn</string>
+    <string name="dash_sheet_expiring_sub">%1$d hợp đồng cần xử lý (bấm để mở phòng)</string>
+    <string name="dash_days_left">Còn %1$d ngày</string>
+    <string name="dash_days_today">Hết hạn hôm nay</string>
+    <string name="dash_days_overdue">Quá hạn %1$d ngày</string>
+    <string name="dash_sheet_month_title">Tháng %1$d/%2$d</string>
+    <string name="dash_sheet_month_sub">Đã thu %1$s · Chưa thu %2$s</string>
+    <string name="dash_sheet_month_empty">Tháng này chưa có hóa đơn</string>
+    <string name="dash_sheet_month_row">Phòng %1$s · %2$s</string>
+    <string name="dash_sheet_revenue_title">Lịch sử doanh thu</string>
+    <string name="dash_sheet_revenue_sub">Tổng đã thu: %1$s</string>
+    <string name="dash_sheet_revenue_row">%1$d hóa đơn</string>
+    <string name="dash_sheet_revenue_row_unpaid">%1$d hóa đơn · chưa thu %2$s</string>
+    <string name="dash_month_label">Tháng %1$d/%2$d</string>
+    <string name="dash_no_name">Chưa đặt tên</string>
+
+    <!-- Trạng thái phòng -->
+    <string name="room_status_available">TRỐNG</string>
+    <string name="room_status_rented">ĐANG THUÊ</string>
+    <string name="room_status_maintenance">BẢO TRÌ</string>
+    <string name="room_maintenance_toast">Phòng đang bảo trì, chưa thể cho thuê.</string>
 </resources>

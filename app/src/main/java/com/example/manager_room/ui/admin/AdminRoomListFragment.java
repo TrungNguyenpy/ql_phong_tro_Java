@@ -73,6 +73,8 @@ public class AdminRoomListFragment extends Fragment {
                 args.putString("roomId", room.getId());
                 NavHostFragment.findNavController(this)
                         .navigate(R.id.navigation_admin_room_detail, args);
+            } else {
+                toast(getString(R.string.room_maintenance_toast));
             }
         });
         adapter.setOnRoomLongClickListener(room ->
@@ -334,6 +336,16 @@ public class AdminRoomListFragment extends Fragment {
 
     private void toast(String message) {
         if (isAdded()) Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (binding == null) return;
+        // Đi từ Tổng quan sang: chọn sẵn tab lọc (Đang thuê / Trống) rồi xóa yêu cầu
+        int tab = new ViewModelProvider(requireActivity()).get(AdminNavState.class).consumeRoomTab();
+        TabLayout.Tab target = tab >= 0 ? binding.tabRooms.getTabAt(tab) : null;
+        if (target != null) target.select();
     }
 
     @Override
