@@ -81,5 +81,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_m" />
         </LinearLayout>
+        <!-- Báo sự cố (Phần 6C): nằm NGOÀI llHomeContent để người thuê đã trả phòng vẫn xem được sự cố cũ -->
+        <include
+            android:id="@+id/homeIssuePart"
+            layout="@layout/view_home_issues"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_m"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

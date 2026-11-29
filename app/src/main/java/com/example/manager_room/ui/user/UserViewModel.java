@@ -14,6 +14,7 @@ import androidx.lifecycle.Transformations;
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
+import com.example.manager_room.data.entity.Issue;
 import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.model.UserProfile;
@@ -29,6 +30,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseUser;
 import com.example.manager_room.util.InvoiceCalculator;
+import com.example.manager_room.util.IssueLogic;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -77,6 +79,9 @@ public class UserViewModel extends AndroidViewModel {
     private final LiveData<Contract> activeContract;
     private final FirestoreListLiveData<Invoice> myInvoices;
     private final FirestoreListLiveData<Contract> myContracts;
+    private final FirestoreListLiveData<Issue> myIssues;
+    private final LiveData<Integer> openIssueCount;
+    private long lastIssueSubmitMs = 0;   // chống gửi dồn (60 giây), chỉ trong phiên này
 
     private final Map<String, MutableLiveData<PhotoState>> photos = new HashMap<>();
     private final Map<String, FirestoreDocLiveData<RentalRoom>> rooms = new HashMap<>();
@@ -114,6 +119,12 @@ public class UserViewModel extends AndroidViewModel {
         myInvoices = new FirestoreListLiveData<Invoice>(
                 db.collection("invoices").whereEqualTo("tenantId", uid),
                 d -> d.toObject(Invoice.class), Sorters.INVOICES_NEWEST_FIRST);
+
+        // Sự cố của chính mình (Phần 6C): một listener dùng chung cho tab Báo sự cố và thẻ ở trang chính
+        myIssues = new FirestoreListLiveData<Issue>(
+                db.collection("issues").whereEqualTo("tenantId", uid),
+                d -> d.toObject(Issue.class), Sorters.ISSUES_NEWEST_FIRST);
+        openIssueCount = Transformations.map(myIssues, IssueLogic::countOpen);
 
         // Phòng và ảnh phòng của hợp đồng đang hiệu lực (đổi hợp đồng thì tự chuyển nguồn, không chồng listener)
         activeRoom = Transformations.switchMap(activeContract, c ->
@@ -286,6 +297,136 @@ public class UserViewModel extends AndroidViewModel {
                     }
                     callback.onError(msg);
                 });
+    }
+
+    // ---------- Báo sự cố / yêu cầu sửa chữa (Phần 6C) ----------
+    public LiveData<List<Issue>> getMyIssues() { return myIssues; }
+
+    public LiveData<LoadState> getMyIssuesState() { return myIssues.getState(); }
+
+    public void retryMyIssues() { myIssues.retry(); }
+
+    /** Số sự cố đang mở (OPEN + IN_PROGRESS) của mình, cho thẻ ở trang chính. */
+    public LiveData<Integer> getOpenIssueCount() { return openIssueCount; }
+
+    /**
+     * Kiểm tra trước khi mở form: null nếu được gửi, ngược lại là thông báo lỗi. Giới hạn 5 sự cố mở và
+     * 60 giây chỉ là giới hạn phía ứng dụng (xem CHANGES.md); Rules chỉ chặn người không có hợp đồng ACTIVE.
+     */
+    public String checkCanSubmitIssue() {
+        if (activeContract.getValue() == null) {
+            return getApplication().getString(R.string.issue_err_no_contract);
+        }
+        List<Issue> list = myIssues.getValue();
+        if (list == null) {
+            return getApplication().getString(R.string.issue_err_not_loaded);
+        }
+        IssueLogic.SubmitCheck check = IssueLogic.checkSubmit(IssueLogic.countOpen(list),
+                lastIssueSubmitMs, System.currentTimeMillis());
+        switch (check) {
+            case TOO_MANY_OPEN:
+                return getApplication().getString(R.string.issue_err_too_many_open, IssueLogic.MAX_OPEN);
+            case COOLDOWN:
+                return getApplication().getString(R.string.issue_err_cooldown,
+                        IssueLogic.cooldownRemainingSeconds(lastIssueSubmitMs, System.currentTimeMillis()));
+            default:
+                return null;
+        }
+    }
+
+    /** Gửi sự cố mới. Rules kiểm lại: hợp đồng ACTIVE của mình, đúng phòng, đúng bộ trường. */
+    public void submitIssue(String rawTitle, String rawDescription, String category, String urgency,
+                            UpdateCallback callback) {
+        String blocked = checkCanSubmitIssue();
+        if (blocked != null) {
+            callback.onError(blocked);
+            return;
+        }
+        Contract contract = activeContract.getValue();
+        String title = IssueLogic.normalize(rawTitle);
+        String description = IssueLogic.normalize(rawDescription);
+        IssueLogic.FormError error = IssueLogic.validateForm(title, description, category, urgency);
+        if (error != IssueLogic.FormError.NONE) {
+            callback.onError(formErrorText(error));
+            return;
+        }
+        UserProfile profile = currentUser.getValue();
+        String name = profile != null && profile.getFullName() != null ? profile.getFullName().trim() : "";
+        if (name.length() > 100) name = name.substring(0, 100);
+        String now = IssueLogic.stampNow();
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("roomId", contract.getRoomId() == null ? "" : contract.getRoomId());
+        data.put("roomNumber", contract.getRoomNumber() == null ? "" : contract.getRoomNumber());
+        data.put("tenantId", uid);
+        data.put("tenantName", name);
+        data.put("contractId", contract.getId() == null ? "" : contract.getId());
+        data.put("title", title);
+        data.put("description", description);
+        data.put("category", category);
+        data.put("urgency", urgency);
+        data.put("status", Issue.STATUS_OPEN);
+        data.put("adminNote", "");
+        data.put("createdAt", now);
+        data.put("updatedAt", now);
+        data.put("resolvedAt", "");
+
+        long previous = lastIssueSubmitMs;
+        lastIssueSubmitMs = System.currentTimeMillis();   // chặn bấm gửi hai lần liên tiếp
+        db.collection("issues").add(data)
+                .addOnSuccessListener(ref -> callback.onSuccess())
+                .addOnFailureListener(e -> {
+                    lastIssueSubmitMs = previous;          // gửi không thành thì không phải chờ
+                    callback.onError(issueErrorText(e));
+                });
+    }
+
+    /** Người thuê hủy sự cố khi còn OPEN (kiểm lại bản mới nhất trong transaction; Rules chặn các trạng thái khác). */
+    public void cancelIssue(String issueId, UpdateCallback callback) {
+        DocumentReference ref = db.collection("issues").document(issueId);
+        String now = IssueLogic.stampNow();
+        db.runTransaction(tx -> {
+                    DocumentSnapshot d = tx.get(ref);
+                    if (!d.exists()) {
+                        throw new FirebaseFirestoreException(getApplication().getString(R.string.issue_err_gone),
+                                FirebaseFirestoreException.Code.NOT_FOUND);
+                    }
+                    String status = d.getString("status");
+                    if (!IssueLogic.canTenantChange(status == null ? "" : status, Issue.STATUS_CANCELLED)) {
+                        throw new FirebaseFirestoreException(getApplication().getString(R.string.issue_err_not_open),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    tx.update(ref, "status", Issue.STATUS_CANCELLED, "updatedAt", now);
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(issueErrorText(e)));
+    }
+
+    private String formErrorText(IssueLogic.FormError e) {
+        switch (e) {
+            case TITLE_EMPTY: return getApplication().getString(R.string.issue_err_title_empty);
+            case TITLE_TOO_LONG: return getApplication().getString(R.string.issue_err_title_long, IssueLogic.TITLE_MAX);
+            case DESC_EMPTY: return getApplication().getString(R.string.issue_err_desc_empty);
+            case DESC_TOO_LONG: return getApplication().getString(R.string.issue_err_desc_long, IssueLogic.DESCRIPTION_MAX);
+            default: return getApplication().getString(R.string.issue_err_generic);
+        }
+    }
+
+    private String issueErrorText(Exception e) {
+        if (e instanceof FirebaseFirestoreException) {
+            FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) e).getCode();
+            if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                return getApplication().getString(R.string.issue_err_denied);
+            }
+            if (code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                return getApplication().getString(R.string.err_network);
+            }
+            if ((code == FirebaseFirestoreException.Code.NOT_FOUND
+                    || code == FirebaseFirestoreException.Code.FAILED_PRECONDITION) && e.getMessage() != null) {
+                return e.getMessage();
+            }
+        }
+        return getApplication().getString(R.string.issue_err_generic);
     }
 
     public void updateProfile(String fullName, String phone, String identityCard, String address,

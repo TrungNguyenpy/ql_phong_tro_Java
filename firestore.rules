@@ -84,6 +84,80 @@ service cloud.firestore {
             || after.get('transferReportedAt', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$'));
     }
 
+    // ---- Sự cố / yêu cầu sửa chữa (Phần 6C) ----
+    function issueChangedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function issueStamp(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$');
+    }
+
+    // Người thuê TẠO sự cố: đúng 14 trường, của chính mình, trạng thái OPEN, chưa có phản hồi, và hợp đồng
+    // gắn kèm phải ACTIVE, thuộc về mình, cùng phòng/số phòng (tốn 1 lượt đọc get() mỗi lần tạo).
+    // Giới hạn độ dài khớp IssueLogic (tiêu đề 80, mô tả 500). tenantName chỉ để hiển thị, không kiểm.
+    function issueCreateOk() {
+      let d = request.resource.data;
+      let c = get(/databases/$(database)/documents/contracts/$(d.contractId)).data;
+      return signedIn()
+        && d.keys().hasOnly(['roomId', 'roomNumber', 'tenantId', 'tenantName', 'contractId', 'title',
+                             'description', 'category', 'urgency', 'status', 'adminNote', 'createdAt',
+                             'updatedAt', 'resolvedAt'])
+        && d.keys().hasAll(['roomId', 'roomNumber', 'tenantId', 'tenantName', 'contractId', 'title',
+                            'description', 'category', 'urgency', 'status', 'adminNote', 'createdAt',
+                            'updatedAt', 'resolvedAt'])
+        && d.tenantId == request.auth.uid
+        && d.status == 'OPEN'
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && d.description is string && d.description.size() >= 1 && d.description.size() <= 500
+        && d.category in ['ELECTRIC', 'WATER', 'DEVICE', 'SECURITY', 'OTHER']
+        && d.urgency in ['NORMAL', 'URGENT']
+        && d.tenantName is string && d.tenantName.size() <= 100
+        && d.adminNote == ''
+        && d.resolvedAt == ''
+        && issueStamp(d.createdAt)
+        && d.updatedAt == d.createdAt
+        && c.status == 'ACTIVE'
+        && c.tenantId == request.auth.uid
+        && c.roomId == d.roomId
+        && c.roomNumber == d.roomNumber;
+    }
+
+    // Người thuê HỦY: chỉ OPEN -> CANCELLED, chỉ đổi status + updatedAt, trên sự cố của chính mình.
+    // Không sửa được title, description, adminNote, tenantId... (hasOnly chặn).
+    function issueTenantCancelOk() {
+      return isMine()
+        && resource.data.get('status', '') == 'OPEN'
+        && issueChangedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status == 'CANCELLED'
+        && issueStamp(request.resource.data.updatedAt);
+    }
+
+    // Chủ trọ xử lý: chỉ 4 trường status/adminNote/updatedAt/resolvedAt; không sửa sự cố đã CANCELLED,
+    // không tự đặt CANCELLED, không đưa về OPEN từ trạng thái khác; resolvedAt có giá trị khi và chỉ khi
+    // status là DONE/REJECTED. (Khớp IssueLogic.canAdminChange.)
+    function issueAdminUpdateOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return isAdmin()
+        && issueChangedKeys().hasOnly(['status', 'adminNote', 'updatedAt', 'resolvedAt'])
+        && before.get('status', '') != 'CANCELLED'
+        && after.status in ['OPEN', 'IN_PROGRESS', 'DONE', 'REJECTED']
+        && (after.status == before.get('status', '') || after.status != 'OPEN')
+        && after.adminNote is string && after.adminNote.size() <= 500
+        && issueStamp(after.updatedAt)
+        && ((after.status in ['DONE', 'REJECTED'] && issueStamp(after.resolvedAt))
+            || (!(after.status in ['DONE', 'REJECTED']) && after.resolvedAt == ''));
+    }
+
+    // Đồng bộ số phòng khi chủ trọ đổi số phòng (như hợp đồng và hóa đơn): chỉ đổi roomNumber,
+    // áp dụng cả sự cố đã đóng để cả lô cập nhật không bị từ chối.
+    function issueRoomNumberSyncOk() {
+      return isAdmin()
+        && issueChangedKeys().hasOnly(['roomNumber'])
+        && request.resource.data.roomNumber is string;
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
@@ -154,6 +228,15 @@ service cloud.firestore {
         && (!invoiceChangedKeys().hasAny(['paid', 'paidAmount', 'paidAt', 'payMethod'])
             || invoicePaymentFieldsOk()))
         || tenantReportOk();
+    }
+
+    // Sự cố / yêu cầu sửa chữa (Phần 6C). Người thuê chỉ đọc sự cố của mình; chỉ tạo khi có hợp đồng ACTIVE.
+    match /issues/{id} {
+      allow read: if isAdmin() || isMine();
+      allow create: if issueCreateOk();
+      allow update: if issueTenantCancelOk() || issueAdminUpdateOk() || issueRoomNumberSyncOk();
+      // Chỉ chủ trọ xóa, và chỉ sự cố đã đóng
+      allow delete: if isAdmin() && resource.data.get('status', '') in ['DONE', 'REJECTED', 'CANCELLED'];
     }
 
     match /settings/{doc} {

@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.navigation.fragment.NavHostFragment;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
@@ -44,6 +45,8 @@ public class UserHomeFragment extends Fragment {
     private UserViewModel.PhotoState photo;
     private List<Invoice> invoices;          // null = chưa tải xong
     private LoadState invoiceState;
+    private Integer openIssues;              // null = chưa tải xong
+    private LoadState issueState;
 
     @Nullable
     @Override
@@ -88,6 +91,8 @@ public class UserHomeFragment extends Fragment {
             if (binding == null) return;
             loaded = true;
             contract = c;
+            // Thẻ Báo sự cố luôn hiện sau khi biết hợp đồng (kể cả đã trả phòng, để xem sự cố cũ)
+            binding.homeIssuePart.getRoot().setVisibility(View.VISIBLE);
             if (c == null) {
                 // Không có hợp đồng ACTIVE (chưa thuê hoặc đã trả phòng)
                 binding.stateHome.showEmpty(R.string.user_no_contract_title,
@@ -122,6 +127,19 @@ public class UserHomeFragment extends Fragment {
             renderInvoice();
         });
 
+        // Thẻ Báo sự cố (Phần 6C): số sự cố đang mở; chạm để mở danh sách sự cố
+        userViewModel.getOpenIssueCount().observe(getViewLifecycleOwner(), n -> {
+            openIssues = n;
+            renderIssueCard();
+        });
+        userViewModel.getMyIssuesState().observe(getViewLifecycleOwner(), st -> {
+            issueState = st;
+            renderIssueCard();
+        });
+        binding.homeIssuePart.cardHomeIssues.setContentDescription(getString(R.string.home_issue_open_cd));
+        binding.homeIssuePart.cardHomeIssues.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.navigation_user_issues));
+
         // Chạm khung ảnh khi lỗi: thử tải lại
         binding.homeRoomPart.llPhotoPlaceholder.setOnClickListener(v -> {
             if (photo != null && photo.status == UserViewModel.PhotoState.Status.ERROR && contract != null) {
@@ -137,6 +155,21 @@ public class UserHomeFragment extends Fragment {
         binding.homeInvoicePart.btnHomeInvoices.setOnClickListener(v -> openTab(R.id.navigation_user_invoices));
         binding.homeContractPart.cardHomeContract.setContentDescription(getString(R.string.home_contract_open_cd));
         binding.homeContractPart.cardHomeContract.setOnClickListener(v -> openTab(R.id.navigation_user_contract));
+    }
+
+    private void renderIssueCard() {
+        if (binding == null) return;
+        String text;
+        if (openIssues != null) {
+            text = openIssues == 0 ? getString(R.string.home_issue_none)
+                    : getString(R.string.home_issue_open_count, openIssues);
+        } else if (issueState != null && issueState.status == LoadState.Status.ERROR) {
+            text = getString(issueState.errorKind == LoadState.ErrorKind.PERMISSION
+                    ? R.string.home_issue_error_permission : R.string.home_issue_error);
+        } else {
+            text = getString(R.string.home_issue_loading);
+        }
+        binding.homeIssuePart.tvHomeIssueSummary.setText(text);
     }
 
     // Chuyển tab bằng BottomNavigationView (không dùng navigate() trực tiếp sang tab)

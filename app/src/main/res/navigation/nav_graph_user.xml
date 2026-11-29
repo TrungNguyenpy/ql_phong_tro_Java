@@ -28,4 +28,10 @@
         android:id="@+id/navigation_user_profile"
         android:name="com.example.manager_room.ui.user.UserProfileFragment"
         android:label="@string/nav_user_profile_label" />
+
+    <!-- Không phải tab: mở từ thẻ Báo sự cố ở trang chính (Phần 6C) -->
+    <fragment
+        android:id="@+id/navigation_user_issues"
+        android:name="com.example.manager_room.ui.user.UserIssueFragment"
+        android:label="@string/nav_user_issues_label" />
 </navigation>
