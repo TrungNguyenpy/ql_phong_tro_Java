@@ -11,6 +11,25 @@ public class AdminNavState extends ViewModel {
     private String invoiceRoomId = "";   // lọc hóa đơn theo phòng khi đi từ Chi tiết phòng ("" = không có)
     private String meterRoomId = "";     // chọn sẵn phòng ở màn Điện nước
 
+    private String issueStatus = "";   // lọc sự cố theo trạng thái khi đi từ Tổng quan ("" = không có, "ALL" = tất cả)
+    private String issueRoomId = "";   // lọc sự cố theo phòng ("" = không có)
+
+    public void requestIssueStatus(String status) { issueStatus = status == null ? "" : status; }
+
+    public void requestIssueRoom(String roomId) { issueRoomId = roomId == null ? "" : roomId; }
+
+    public String consumeIssueStatus() {
+        String s = issueStatus;
+        issueStatus = "";
+        return s;
+    }
+
+    public String consumeIssueRoom() {
+        String r = issueRoomId;
+        issueRoomId = "";
+        return r;
+    }
+
     public void requestInvoiceTab(int tab) { invoiceTab = tab; }
 
     public void requestInvoiceRoom(String roomId) { invoiceRoomId = roomId == null ? "" : roomId; }

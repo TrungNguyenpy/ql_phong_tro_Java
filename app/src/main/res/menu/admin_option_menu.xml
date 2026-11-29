@@ -2,6 +2,10 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_issues"
+        android:title="@string/menu_issues"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_profile"
         android:title="@string/menu_profile"
         app:showAsAction="never" />

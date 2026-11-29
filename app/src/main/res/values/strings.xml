@@ -835,4 +835,38 @@ Hóa đơn chưa thu: %3$d (%4$s)</string>
     <string name="home_issue_error">Không tải được sự cố. Chạm để mở và thử lại.</string>
     <string name="home_issue_error_permission">Bạn không có quyền xem sự cố.</string>
     <string name="home_issue_open_cd">Mở danh sách báo sự cố</string>
+
+    <!-- Phần 6C-2: Sự cố, phía chủ trọ -->
+    <string name="menu_issues">Sự cố</string>
+    <string name="nav_admin_issues_label">Sự cố</string>
+    <string name="dash_issues_title">Sự cố mới</string>
+    <string name="dash_issues_loading">Đang tải…</string>
+    <string name="dash_issues_none">Không có sự cố mới</string>
+    <string name="dash_issues_count">%1$d sự cố chờ tiếp nhận</string>
+    <string name="dash_issues_error">Không tải được sự cố</string>
+    <string name="issue_filter_room_all">Tất cả phòng</string>
+    <string name="issue_filter_room_one">Phòng %1$s</string>
+    <string name="issue_filter_room_title">Lọc theo phòng</string>
+    <string name="issue_admin_empty_title">Không có sự cố ở mục này</string>
+    <string name="issue_admin_empty_msg">Chọn trạng thái khác để xem các sự cố còn lại.</string>
+    <string name="issue_admin_room_empty_title">Phòng này không có sự cố ở mục này</string>
+    <string name="issue_admin_room_empty_msg">Chọn "Tất cả phòng" hoặc trạng thái khác.</string>
+    <string name="issue_admin_unknown_tenant">Người thuê</string>
+    <string name="issue_admin_meta">%1$s · Phòng %2$s · %3$s · %4$s</string>
+    <string name="issue_admin_phone_loading">Đang lấy số điện thoại…</string>
+    <string name="issue_btn_call">Gọi</string>
+    <string name="issue_btn_sms">Nhắn tin</string>
+    <string name="issue_admin_sms_body">Chào bạn, về sự cố "%1$s" bạn đã báo:</string>
+    <string name="issue_admin_status_label">Trạng thái</string>
+    <string name="issue_admin_note_label">Phản hồi cho người thuê (không bắt buộc)</string>
+    <string name="issue_admin_cancelled_note">Người thuê đã hủy sự cố này nên không thể sửa. Bạn chỉ có thể liên hệ hoặc xóa.</string>
+    <string name="issue_admin_saved">Đã lưu</string>
+    <string name="issue_admin_delete">Xóa</string>
+    <string name="issue_admin_delete_title">Xóa sự cố này?</string>
+    <string name="issue_admin_delete_msg">Sự cố sẽ biến mất khỏi cả hai phía và không khôi phục được.</string>
+    <string name="issue_admin_deleted">Đã xóa sự cố</string>
+    <string name="issue_err_note_long">Phản hồi tối đa %1$d ký tự!</string>
+    <string name="issue_err_admin_cancelled">Người thuê đã hủy sự cố này nên không thể sửa.</string>
+    <string name="issue_err_admin_transition">Không thể chuyển sang trạng thái này.</string>
+    <string name="issue_err_delete_open">Chỉ xóa được sự cố đã đóng (Đã xong, Từ chối, Đã hủy).</string>
 </resources>

@@ -53,6 +53,13 @@ public class AdminMainActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == R.id.action_issues) {
+            if (navController != null && navController.getCurrentDestination() != null
+                    && navController.getCurrentDestination().getId() != R.id.navigation_admin_issues) {
+                navController.navigate(R.id.navigation_admin_issues);
+            }
+            return true;
+        }
         if (item.getItemId() == R.id.action_profile) {
             if (navController != null && navController.getCurrentDestination() != null
                     && navController.getCurrentDestination().getId() != R.id.navigation_admin_profile) {

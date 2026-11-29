@@ -9,6 +9,7 @@ import androidx.lifecycle.LiveData;
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
 import com.example.manager_room.data.entity.Invoice;
+import com.example.manager_room.data.entity.Issue;
 import com.example.manager_room.data.entity.MeterReading;
 import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.model.UserProfile;
@@ -18,6 +19,7 @@ import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
 import com.example.manager_room.util.BulkInvoicePlanner;
 import com.example.manager_room.util.InvoiceCalculator;
+import com.example.manager_room.util.IssueLogic;
 import com.example.manager_room.util.MeterUsage;
 import com.example.manager_room.util.ReminderMessageBuilder;
 import com.google.android.gms.tasks.Task;
@@ -46,6 +48,8 @@ public class AdminViewModel extends AndroidViewModel {
     private final FirestoreListLiveData<Invoice> invoices;
     private final FirestoreListLiveData<UserProfile> tenants;
     private final LiveData<List<Contract>> activeContracts;
+    // Sự cố (6C-2): mỗi trạng thái một listener điều kiện bằng nhau; khóa "ALL" = cả collection
+    private final Map<String, FirestoreListLiveData<Issue>> issueLists = new HashMap<>();
 
     public interface ActionCallback {
         void onSuccess();
@@ -172,7 +176,7 @@ public class AdminViewModel extends AndroidViewModel {
 
     // Cập nhật bản sao số phòng trong hợp đồng và hóa đơn
     private void syncRoomNumber(String roomId, String number) {
-        for (String collection : new String[]{"contracts", "invoices"}) {
+        for (String collection : new String[]{"contracts", "invoices", "issues"}) {
             db.collection(collection).whereEqualTo("roomId", roomId).get().addOnSuccessListener(snap -> {
                 WriteBatch batch = db.batch();
                 for (DocumentSnapshot d : snap.getDocuments()) {
@@ -875,6 +879,92 @@ public class AdminViewModel extends AndroidViewModel {
                 .addOnSuccessListener(d -> callback.onLoaded(
                         ReminderMessageBuilder.cleanPhone(d.exists() ? d.getString("phone") : "")))
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // ---------- Sự cố / yêu cầu sửa chữa (Phần 6C-2) ----------
+    /** status = null: toàn bộ sự cố. Mỗi trạng thái một listener, dùng lại giữa các lần gọi. */
+    public FirestoreListLiveData<Issue> getIssues(String status) {
+        String key = status == null ? "ALL" : status;
+        FirestoreListLiveData<Issue> live = issueLists.get(key);
+        if (live == null) {
+            com.google.firebase.firestore.Query q = db.collection("issues");
+            if (status != null) q = q.whereEqualTo("status", status);
+            live = new FirestoreListLiveData<Issue>(q, d -> d.toObject(Issue.class), Sorters.ISSUES_NEWEST_FIRST);
+            issueLists.put(key, live);
+        }
+        return live;
+    }
+
+    /** Sự cố mới (OPEN): đếm ở Tổng quan và chip "Mới". */
+    public LiveData<List<Issue>> getOpenIssues() { return getIssues(Issue.STATUS_OPEN); }
+
+    /**
+     * Chủ trọ đổi trạng thái và/hoặc ghi phản hồi. Kiểm lại bản mới nhất trong transaction (người thuê có thể
+     * vừa hủy); Rules chặn thêm ở máy chủ. resolvedAt: có giá trị khi DONE/REJECTED, giữ mốc cũ nếu không đổi.
+     */
+    public void updateIssue(String issueId, String newStatus, String rawNote, ActionCallback callback) {
+        String note = IssueLogic.normalize(rawNote);
+        if (!IssueLogic.isValidNote(note)) {
+            callback.onError(getApplication().getString(R.string.issue_err_note_long, IssueLogic.NOTE_MAX));
+            return;
+        }
+        DocumentReference ref = db.collection("issues").document(issueId);
+        String now = IssueLogic.stampNow();
+        db.runTransaction(tx -> {
+            DocumentSnapshot d = tx.get(ref);
+            if (!d.exists()) {
+                throw new FirebaseFirestoreException(getApplication().getString(R.string.issue_err_gone),
+                        FirebaseFirestoreException.Code.NOT_FOUND);
+            }
+            String before = d.getString("status") == null ? "" : d.getString("status");
+            if (!IssueLogic.canAdminChange(before, newStatus)) {
+                throw new FirebaseFirestoreException(getApplication().getString(
+                        Issue.STATUS_CANCELLED.equals(before) ? R.string.issue_err_admin_cancelled
+                                : R.string.issue_err_admin_transition),
+                        FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+            }
+            String oldNote = d.getString("adminNote") == null ? "" : d.getString("adminNote");
+            String oldResolved = d.getString("resolvedAt") == null ? "" : d.getString("resolvedAt");
+            if (before.equals(newStatus) && oldNote.equals(note)) return null;   // không có gì đổi
+            String resolved = !IssueLogic.needsResolvedAt(newStatus) ? ""
+                    : (before.equals(newStatus) && IssueLogic.isValidStamp(oldResolved) ? oldResolved : now);
+            tx.update(ref, "status", newStatus, "adminNote", note, "updatedAt", now, "resolvedAt", resolved);
+            return null;
+        }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(issueErrorText(e)));
+    }
+
+    /** Chỉ xóa sự cố đã đóng (Rules chặn thêm). */
+    public void deleteIssue(String issueId, ActionCallback callback) {
+        DocumentReference ref = db.collection("issues").document(issueId);
+        db.runTransaction(tx -> {
+            DocumentSnapshot d = tx.get(ref);
+            if (!d.exists()) return null;   // đã bị xóa: coi như xong
+            if (!IssueLogic.isClosedStatus(d.getString("status"))) {
+                throw new FirebaseFirestoreException(getApplication().getString(R.string.issue_err_delete_open),
+                        FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+            }
+            tx.delete(ref);
+            return null;
+        }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(issueErrorText(e)));
+    }
+
+    private String issueErrorText(Exception e) {
+        if (e instanceof FirebaseFirestoreException) {
+            FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) e).getCode();
+            if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                return getApplication().getString(R.string.state_error_permission);
+            }
+            if (code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                return getApplication().getString(R.string.err_network);
+            }
+            if ((code == FirebaseFirestoreException.Code.NOT_FOUND
+                    || code == FirebaseFirestoreException.Code.FAILED_PRECONDITION) && e.getMessage() != null) {
+                return e.getMessage();
+            }
+        }
+        return getApplication().getString(R.string.issue_err_generic);
     }
 
     // Hoàn tác thu: đưa hóa đơn về chưa thu (paid false, paidAmount 0, xóa ngày và hình thức).

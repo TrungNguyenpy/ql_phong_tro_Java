@@ -130,6 +130,24 @@ public class AdminDashboardFragment extends Fragment {
         binding.cardRevenue.setOnClickListener(v -> showRevenueSheet());
         binding.cardUnpaid.setOnClickListener(v -> goToInvoices(1));
         binding.cardExpiring.setOnClickListener(v -> showExpiringSheet());
+
+        // Sự cố mới (Phần 6C-2): đếm sự cố OPEN; bấm để mở danh sách đã lọc "Mới"
+        adminViewModel.getOpenIssues().observe(getViewLifecycleOwner(), issues -> {
+            if (binding == null || issues == null) return;
+            binding.tvIssuesSummary.setText(issues.isEmpty() ? getString(R.string.dash_issues_none)
+                    : getString(R.string.dash_issues_count, issues.size()));
+        });
+        adminViewModel.getIssues(com.example.manager_room.data.entity.Issue.STATUS_OPEN).getState()
+                .observe(getViewLifecycleOwner(), st -> {
+                    if (binding == null || st == null || st.status != LoadState.Status.ERROR) return;
+                    if (adminViewModel.getOpenIssues().getValue() == null) {
+                        binding.tvIssuesSummary.setText(R.string.dash_issues_error);
+                    }
+                });
+        binding.cardIssues.setOnClickListener(v -> {
+            navState.requestIssueStatus(com.example.manager_room.data.entity.Issue.STATUS_OPEN);
+            NavHostFragment.findNavController(this).navigate(R.id.navigation_admin_issues);
+        });
     }
 
     @Override

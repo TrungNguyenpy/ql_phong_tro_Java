@@ -52,6 +52,12 @@
         android:name="com.example.manager_room.ui.admin.AdminInvoiceCreateFragment"
         android:label="Tạo hóa đơn" />
 
+    <!-- Không phải tab: mở từ thẻ "Sự cố mới" ở Tổng quan hoặc menu "Sự cố" (Phần 6C-2) -->
+    <fragment
+        android:id="@+id/navigation_admin_issues"
+        android:name="com.example.manager_room.ui.admin.AdminIssueFragment"
+        android:label="@string/nav_admin_issues_label" />
+
     <fragment
         android:id="@+id/navigation_admin_profile"
         android:name="com.example.manager_room.ui.user.UserProfileFragment"
