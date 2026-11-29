@@ -28,14 +28,14 @@
                     style="@style/Widget.App.SectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Nhập chỉ số mới" />
+                    android:text="@string/meter_section_title" />
 
                 <TextView
                     style="@style/Widget.App.FieldLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
-                    android:text="Chọn phòng trọ" />
+                    android:text="@string/meter_pick_room" />
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -49,6 +49,7 @@
                         android:id="@+id/spinnerRooms"
                         android:layout_width="match_parent"
                         android:layout_height="56dp"
+                        android:contentDescription="@string/meter_pick_room"
                         android:paddingHorizontal="8dp" />
                 </com.google.android.material.card.MaterialCardView>
 
@@ -165,7 +166,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Chỉ số điện mới (kWh)" />
+                    android:text="@string/meter_new_elec_label" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.App.TextInputLayout"
@@ -177,7 +178,7 @@
                         android:id="@+id/etNewElectricity"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Nhập chỉ số điện"
+                        android:hint="@string/meter_new_elec_hint"
                         android:inputType="number"
                         android:minHeight="56dp" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -187,7 +188,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Chỉ số nước mới (m³)" />
+                    android:text="@string/meter_new_water_label" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.App.TextInputLayout"
@@ -199,7 +200,7 @@
                         android:id="@+id/etNewWater"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Nhập chỉ số nước"
+                        android:hint="@string/meter_new_water_hint"
                         android:inputType="number"
                         android:minHeight="56dp" />
                 </com.google.android.material.textfield.TextInputLayout>
@@ -210,7 +211,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
-                    android:text="Lưu chỉ số" />
+                    android:text="@string/meter_btn_save" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

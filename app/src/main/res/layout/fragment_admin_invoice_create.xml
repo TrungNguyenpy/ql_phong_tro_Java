@@ -14,6 +14,7 @@
         android:orientation="vertical"
         android:padding="20dp">
 
+        <!-- 1. Kỳ hóa đơn và đơn giá (dùng chung cho tạo một phòng và hàng loạt) -->
         <com.google.android.material.card.MaterialCardView
             style="@style/Widget.Custom.CardStat"
             android:layout_width="match_parent"
@@ -29,29 +30,7 @@
                     style="@style/Widget.App.SectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Tạo hóa đơn mới" />
-
-                <TextView
-                    style="@style/Widget.App.FieldLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:text="Chọn phòng thuê" />
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:cardBackgroundColor="@color/input_bg"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeWidth="0dp">
-
-                    <Spinner
-                        android:id="@+id/spinnerRooms"
-                        android:layout_width="match_parent"
-                        android:layout_height="56dp"
-                        android:paddingHorizontal="8dp" />
-                </com.google.android.material.card.MaterialCardView>
+                    android:text="@string/invc_section_period" />
 
                 <TextView
                     style="@style/Widget.App.FieldLabel"
@@ -117,7 +96,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Đơn giá điện (VNĐ/kWh)" />
+                    android:text="@string/invc_elec_rate_label" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.App.TextInputLayout"
@@ -139,7 +118,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Đơn giá nước (VNĐ/m³)" />
+                    android:text="@string/invc_water_rate_label" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.App.TextInputLayout"
@@ -161,7 +140,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="Phí dịch vụ khác (VNĐ)" />
+                    android:text="@string/invc_service_label" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.App.TextInputLayout"
@@ -177,14 +156,121 @@
                         android:inputType="number"
                         android:minHeight="56dp" />
                 </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 2. Tạo cho một phòng -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.Custom.CardStat"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    style="@style/Widget.App.SectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/invc_section_single" />
+
+                <TextView
+                    style="@style/Widget.App.FieldLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/invc_pick_room" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardBackgroundColor="@color/input_bg"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+
+                    <Spinner
+                        android:id="@+id/spinnerRooms"
+                        android:layout_width="match_parent"
+                        android:layout_height="56dp"
+                        android:contentDescription="@string/invc_pick_room"
+                        android:paddingHorizontal="8dp" />
+                </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnGenerateInvoice"
                     style="@style/Widget.App.Button"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:text="Tạo hóa đơn" />
+                    android:layout_marginTop="20dp"
+                    android:text="@string/invc_btn_single" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 3. Tạo hàng loạt cho mọi phòng đang thuê của kỳ đã chọn -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.Custom.CardStat"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    style="@style/Widget.App.SectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/bulk_section" />
+
+                <TextView
+                    android:id="@+id/tvBulkSummary"
+                    style="@style/Widget.App.StatLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp">
+
+                    <LinearLayout
+                        android:id="@+id/llBulkRooms"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <com.example.manager_room.ui.common.StateView
+                        android:id="@+id/stateBulk"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </FrameLayout>
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/pbBulk"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:contentDescription="@string/bulk_progress_cd"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/primary_slate_blue" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBulkCreate"
+                    style="@style/Widget.App.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:enabled="false"
+                    android:text="@string/bulk_btn_none" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>

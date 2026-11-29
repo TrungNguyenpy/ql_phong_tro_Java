@@ -56,7 +56,7 @@ public class AdminMeterFragment extends Fragment {
             for (RentalRoom r : rooms) {
                 if ("RENTED".equals(r.getStatus())) {
                     roomList.add(r);
-                    roomNames.add("Phòng " + r.getRoomNumber());
+                    roomNames.add(getString(R.string.inv_room, r.getRoomNumber()));
                 }
             }
 
@@ -75,10 +75,12 @@ public class AdminMeterFragment extends Fragment {
             }
             binding.btnSaveMeter.setEnabled(true);
 
-            // Giữ phòng đang chọn nếu vẫn còn trong danh sách
+            // Phòng được yêu cầu từ Chi tiết phòng thắng; không thì giữ phòng đang chọn nếu còn trong danh sách
+            String requested = new ViewModelProvider(requireActivity()).get(AdminNavState.class).consumeMeterRoom();
+            String wantId = requested.isEmpty() ? keepId : requested;
             int index = 0;
             for (int i = 0; i < roomList.size(); i++) {
-                if (roomList.get(i).getId().equals(keepId)) {
+                if (roomList.get(i).getId().equals(wantId)) {
                     index = i;
                     break;
                 }
@@ -118,13 +120,28 @@ public class AdminMeterFragment extends Fragment {
         binding.btnSaveMeter.setOnClickListener(v -> saveReading());
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (binding == null) return;
+        // Quay lại tab Điện nước từ Chi tiết phòng khi danh sách phòng đã có sẵn
+        String requested = new ViewModelProvider(requireActivity()).get(AdminNavState.class).consumeMeterRoom();
+        if (requested.isEmpty()) return;
+        for (int i = 0; i < roomList.size(); i++) {
+            if (roomList.get(i).getId().equals(requested)) {
+                binding.spinnerRooms.setSelection(i);
+                break;
+            }
+        }
+    }
+
     private void setupPeriodSpinners() {
         Calendar now = Calendar.getInstance();
         curMonth = now.get(Calendar.MONTH) + 1;
         curYear = now.get(Calendar.YEAR);
 
         List<String> months = new ArrayList<>();
-        for (int m = 1; m <= 12; m++) months.add("Tháng " + m);
+        for (int m = 1; m <= 12; m++) months.add(getString(R.string.invc_month_item, m));
         ArrayAdapter<String> monthAdapter = new ArrayAdapter<>(requireContext(),
                 android.R.layout.simple_spinner_item, months);
         monthAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -136,7 +153,7 @@ public class AdminMeterFragment extends Fragment {
         List<String> yearNames = new ArrayList<>();
         for (int y = curYear; y >= curYear - 3; y--) {
             years.add(y);
-            yearNames.add("Năm " + y);
+            yearNames.add(getString(R.string.invc_year_item, y));
         }
         ArrayAdapter<String> yearAdapter = new ArrayAdapter<>(requireContext(),
                 android.R.layout.simple_spinner_item, yearNames);
@@ -166,19 +183,18 @@ public class AdminMeterFragment extends Fragment {
 
                         StringBuilder hint = new StringBuilder();
                         if (c.hasPrev || c.hasExisting) {
-                            hint.append("Số cũ: ").append(c.oldElectricity).append(" kWh | ")
-                                    .append(c.oldWater).append(" m³");
+                            hint.append(getString(R.string.meter_hint_old, c.oldElectricity, c.oldWater));
                         }
                         if (c.hasExisting) {
-                            hint.append("\nKỳ này đã ghi: ").append(c.existingNewElectricity).append(" kWh | ")
-                                    .append(c.existingNewWater).append(" m³ (nhập lại để cập nhật)");
+                            hint.append('\n').append(getString(R.string.meter_hint_existing,
+                                    c.existingNewElectricity, c.existingNewWater));
                         }
                         if (c.hasNext) {
-                            hint.append("\nKhông được vượt số cũ của kỳ sau: ").append(c.nextOldElectricity)
-                                    .append(" kWh | ").append(c.nextOldWater).append(" m³");
+                            hint.append('\n').append(getString(R.string.meter_hint_next,
+                                    c.nextOldElectricity, c.nextOldWater));
                         }
                         binding.tvOldHint.setText(hint.length() == 0
-                                ? "Phòng chưa có số liệu: nhập chỉ số đầu kỳ bên dưới." : hint.toString());
+                                ? getString(R.string.meter_hint_none) : hint.toString());
 
                         if (!c.hasPrev) {
                             binding.llInitial.setVisibility(View.VISIBLE);
@@ -204,14 +220,14 @@ public class AdminMeterFragment extends Fragment {
 
     private void saveReading() {
         if (selectedRoomId == null) {
-            toast("Vui lòng chọn phòng trọ trước!");
+            toast(getString(R.string.meter_err_pick_room));
             return;
         }
 
         String elecStr = binding.etNewElectricity.getText().toString().trim();
         String waterStr = binding.etNewWater.getText().toString().trim();
         if (elecStr.isEmpty() || waterStr.isEmpty()) {
-            toast("Vui lòng nhập đầy đủ chỉ số!");
+            toast(getString(R.string.meter_err_fill_all));
             return;
         }
 
@@ -220,7 +236,7 @@ public class AdminMeterFragment extends Fragment {
             newElec = Integer.parseInt(elecStr);
             newWater = Integer.parseInt(waterStr);
         } catch (NumberFormatException e) {
-            toast("Chỉ số không hợp lệ!");
+            toast(getString(R.string.meter_err_invalid));
             return;
         }
 
@@ -229,14 +245,14 @@ public class AdminMeterFragment extends Fragment {
             String ie = binding.etInitElectricity.getText().toString().trim();
             String iw = binding.etInitWater.getText().toString().trim();
             if (ie.isEmpty() || iw.isEmpty()) {
-                toast("Hãy nhập chỉ số điện và nước đầu kỳ!");
+                toast(getString(R.string.meter_err_need_initial));
                 return;
             }
             try {
                 initElec = Integer.parseInt(ie);
                 initWater = Integer.parseInt(iw);
             } catch (NumberFormatException e) {
-                toast("Chỉ số đầu kỳ không hợp lệ!");
+                toast(getString(R.string.meter_err_initial_invalid));
                 return;
             }
         }
@@ -244,7 +260,7 @@ public class AdminMeterFragment extends Fragment {
         int month = selectedMonth();
         int year = selectedYear();
         if (year * 100 + month > curYear * 100 + curMonth) {
-            toast("Không thể ghi chỉ số cho tháng trong tương lai!");
+            toast(getString(R.string.meter_err_future));
             return;
         }
 

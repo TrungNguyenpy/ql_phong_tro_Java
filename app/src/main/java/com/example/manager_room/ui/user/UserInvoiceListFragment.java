@@ -15,14 +15,21 @@ import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentUserInvoiceListBinding;
+import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.util.LandlordInfo;
 import com.example.manager_room.util.PdfActions;
+import com.google.android.material.tabs.TabLayout;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class UserInvoiceListFragment extends Fragment {
     private FragmentUserInvoiceListBinding binding;
     private UserViewModel userViewModel;
     private InvoiceAdapter adapter;
     private boolean loaded = false;
+    private List<Invoice> allInvoices = new ArrayList<>();
+    private int tabIndex = 0;   // 0 Tất cả, 1 Chưa thu (còn nợ), 2 Đã thu
     private final LandlordInfo landlordInfo = new LandlordInfo();
     // Phải khởi tạo ở field (registerForActivityResult trước khi fragment STARTED)
     private final PdfActions pdfActions = new PdfActions(this);
@@ -85,14 +92,40 @@ public class UserInvoiceListFragment extends Fragment {
         userViewModel.getMyInvoices().observe(getViewLifecycleOwner(), invoices -> {
             if (binding == null || invoices == null) return;
             loaded = true;
-            adapter.submitList(invoices);
-            if (invoices.isEmpty()) {
-                binding.stateInvoices.showEmpty(R.string.invoices_empty_title,
-                        R.string.invoices_empty_msg, R.drawable.ic_receipt);
-            } else {
-                binding.stateInvoices.showContent();
-            }
+            allInvoices = invoices;
+            applyFilter();
         });
+
+        binding.tabUserInvoices.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                tabIndex = tab.getPosition();
+                applyFilter();
+            }
+
+            @Override public void onTabUnselected(TabLayout.Tab tab) { }
+            @Override public void onTabReselected(TabLayout.Tab tab) { }
+        });
+    }
+
+    // "Chưa thu" = còn nợ (chưa thu, thu một phần, quá hạn); "Đã thu" = đã thu đủ (cùng cách tính với Admin)
+    private void applyFilter() {
+        if (binding == null || !loaded) return;
+        List<Invoice> result = new ArrayList<>();
+        for (Invoice inv : allInvoices) {
+            boolean paid = InvoiceCalculator.status(inv, "", null) == InvoiceCalculator.Status.PAID;
+            if (tabIndex == 0 || (tabIndex == 1 && !paid) || (tabIndex == 2 && paid)) result.add(inv);
+        }
+        adapter.submitList(result);
+        if (allInvoices.isEmpty()) {
+            binding.stateInvoices.showEmpty(R.string.invoices_empty_title,
+                    R.string.invoices_empty_msg, R.drawable.ic_receipt);
+        } else if (result.isEmpty()) {
+            binding.stateInvoices.showEmpty(R.string.inv_filter_empty_title,
+                    R.string.inv_filter_empty_msg, R.drawable.ic_receipt);
+        } else {
+            binding.stateInvoices.showContent();
+        }
     }
 
     @Override

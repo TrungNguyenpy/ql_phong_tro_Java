@@ -170,12 +170,16 @@ public class AdminRoomDetailFragment extends Fragment {
         });
 
         binding.rowInvoices.setOnClickListener(v -> {
+            // Lịch sử hóa đơn lọc sẵn theo phòng này (AdminInvoiceFragment đọc và xóa yêu cầu)
+            new ViewModelProvider(requireActivity()).get(AdminNavState.class).requestInvoiceRoom(roomId);
             if (bottomNav != null) {
                 bottomNav.setSelectedItemId(R.id.navigation_admin_invoices);
             }
         });
 
         binding.rowMeter.setOnClickListener(v -> {
+            // Màn Điện nước chọn sẵn phòng này
+            new ViewModelProvider(requireActivity()).get(AdminNavState.class).requestMeterRoom(roomId);
             if (bottomNav != null) {
                 bottomNav.setSelectedItemId(R.id.navigation_admin_meter);
             }
@@ -625,6 +629,7 @@ public class AdminRoomDetailFragment extends Fragment {
                             .setMessage(getString(R.string.move_out_need_meter_msg,
                                     cal.get(Calendar.MONTH) + 1, cal.get(Calendar.YEAR)))
                             .setPositiveButton(R.string.move_out_go_meter, (d, w) -> {
+                                new ViewModelProvider(requireActivity()).get(AdminNavState.class).requestMeterRoom(roomId);
                                 if (bottomNav != null) {
                                     bottomNav.setSelectedItemId(R.id.navigation_admin_meter);
                                 }

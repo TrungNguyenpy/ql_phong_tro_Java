@@ -4,6 +4,8 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -15,10 +17,13 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Invoice;
+import com.example.manager_room.data.entity.RentalRoom;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.databinding.FragmentAdminInvoiceBinding;
+import com.example.manager_room.ui.common.InvoiceStatusUi;
 import com.example.manager_room.ui.user.InvoiceAdapter;
 import com.example.manager_room.util.InvoiceCalculator;
+import com.example.manager_room.util.InvoiceFilters;
 import com.example.manager_room.util.LandlordInfo;
 import com.example.manager_room.util.PdfActions;
 import com.google.android.material.tabs.TabLayout;
@@ -36,6 +41,15 @@ public class AdminInvoiceFragment extends Fragment {
     private List<Invoice> allInvoices = new ArrayList<>();
     private boolean loaded = false;
     private int tabIndex = 0;
+
+    // Bộ lọc phòng/kỳ (Phần 5B). Vị trí 0 của mỗi spinner = "Tất cả"
+    private List<RentalRoom> allRooms = new ArrayList<>();
+    private final List<String> roomFilterIds = new ArrayList<>();   // song song với spinnerFilterRoom
+    private final List<Integer> periodFilterKeys = new ArrayList<>();   // năm*100+tháng, 0 = mọi kỳ
+    private String filterRoomId = "";
+    private int filterPeriodKey = 0;
+    private String pendingRoomId = "";   // phòng yêu cầu từ Chi tiết phòng, áp dụng khi danh sách phòng đã có
+    private boolean updatingSpinners = false;
 
     @Nullable
     @Override
@@ -109,8 +123,33 @@ public class AdminInvoiceFragment extends Fragment {
             if (list == null) return;
             loaded = true;
             allInvoices = list;
+            rebuildFilterSpinners();
             applyFilter();
         });
+
+        adminViewModel.getAllRooms().observe(getViewLifecycleOwner(), rooms -> {
+            if (rooms == null) return;
+            allRooms = rooms;
+            rebuildFilterSpinners();
+            applyFilter();
+        });
+
+        AdapterView.OnItemSelectedListener filterListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
+                if (updatingSpinners || binding == null) return;
+                int r = binding.spinnerFilterRoom.getSelectedItemPosition();
+                int p = binding.spinnerFilterPeriod.getSelectedItemPosition();
+                filterRoomId = r >= 0 && r < roomFilterIds.size() ? roomFilterIds.get(r) : "";
+                filterPeriodKey = p >= 0 && p < periodFilterKeys.size() ? periodFilterKeys.get(p) : 0;
+                applyFilter();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) { }
+        };
+        binding.spinnerFilterRoom.setOnItemSelectedListener(filterListener);
+        binding.spinnerFilterPeriod.setOnItemSelectedListener(filterListener);
 
         binding.tabInvoices.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
@@ -132,9 +171,78 @@ public class AdminInvoiceFragment extends Fragment {
         super.onResume();
         if (binding == null) return;
         // Đi từ Tổng quan sang: chọn sẵn tab lọc (Chưa thu...) rồi xóa yêu cầu
-        int tab = new ViewModelProvider(requireActivity()).get(AdminNavState.class).consumeInvoiceTab();
+        AdminNavState nav = new ViewModelProvider(requireActivity()).get(AdminNavState.class);
+        int tab = nav.consumeInvoiceTab();
         TabLayout.Tab target = tab >= 0 ? binding.tabInvoices.getTabAt(tab) : null;
         if (target != null) target.select();
+        // Đi từ Chi tiết phòng sang: lọc sẵn theo phòng đó
+        String room = nav.consumeInvoiceRoom();
+        if (!room.isEmpty()) {
+            pendingRoomId = room;
+            filterRoomId = room;
+            rebuildFilterSpinners();
+            applyFilter();
+        }
+    }
+
+    // Dựng lại hai ô lọc từ danh sách phòng và các kỳ đang có hóa đơn, giữ lựa chọn hiện tại nếu còn
+    private void rebuildFilterSpinners() {
+        if (binding == null) return;
+        updatingSpinners = true;
+        try {
+            roomFilterIds.clear();
+            List<String> roomNames = new ArrayList<>();
+            roomFilterIds.add("");
+            roomNames.add(getString(R.string.inv_filter_all_rooms));
+            for (RentalRoom r : allRooms) {
+                roomFilterIds.add(r.getId());
+                roomNames.add(getString(R.string.inv_room, r.getRoomNumber()));
+            }
+            // Phòng được yêu cầu nhưng chưa có trong danh sách (đang tải) thì giữ lại để không mất lọc
+            int roomPos = roomFilterIds.indexOf(filterRoomId);
+            if (roomPos < 0) {
+                if (!pendingRoomId.isEmpty() && pendingRoomId.equals(filterRoomId)) {
+                    roomFilterIds.add(filterRoomId);
+                    roomNames.add(getString(R.string.inv_room_unknown));
+                    roomPos = roomFilterIds.size() - 1;
+                } else {
+                    filterRoomId = "";
+                    roomPos = 0;
+                }
+            } else if (!allRooms.isEmpty()) {
+                pendingRoomId = "";
+            }
+            ArrayAdapter<String> roomAdapter = new ArrayAdapter<>(requireContext(),
+                    android.R.layout.simple_spinner_item, roomNames);
+            roomAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            binding.spinnerFilterRoom.setAdapter(roomAdapter);
+            binding.spinnerFilterRoom.setSelection(roomPos);
+
+            // allInvoices đã sắp mới nhất trước nên các kỳ ra đúng thứ tự mới -> cũ
+            periodFilterKeys.clear();
+            List<String> periodNames = new ArrayList<>();
+            periodFilterKeys.add(0);
+            periodNames.add(getString(R.string.inv_filter_all_periods));
+            for (Invoice inv : allInvoices) {
+                int key = inv.getYear() * 100 + inv.getMonth();
+                if (key > 0 && !periodFilterKeys.contains(key)) {
+                    periodFilterKeys.add(key);
+                    periodNames.add(getString(R.string.inv_filter_period_item, inv.getMonth(), inv.getYear()));
+                }
+            }
+            int periodPos = periodFilterKeys.indexOf(filterPeriodKey);
+            if (periodPos < 0) {
+                filterPeriodKey = 0;
+                periodPos = 0;
+            }
+            ArrayAdapter<String> periodAdapter = new ArrayAdapter<>(requireContext(),
+                    android.R.layout.simple_spinner_item, periodNames);
+            periodAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            binding.spinnerFilterPeriod.setAdapter(periodAdapter);
+            binding.spinnerFilterPeriod.setSelection(periodPos);
+        } finally {
+            updatingSpinners = false;
+        }
     }
 
     // "Chưa thu" = còn nợ (chưa thu, thu một phần, quá hạn); "Đã thu" = đã thu đủ
@@ -144,9 +252,15 @@ public class AdminInvoiceFragment extends Fragment {
         for (Invoice inv : allInvoices) {
             boolean paid = InvoiceCalculator.status(inv, "", null) == InvoiceCalculator.Status.PAID;
             boolean ok = tabIndex == 0 || (tabIndex == 1 && !paid) || (tabIndex == 2 && paid);
-            if (ok) result.add(inv);
+            if (ok && InvoiceFilters.matches(inv, filterRoomId,
+                    filterPeriodKey % 100, filterPeriodKey / 100)) {
+                result.add(inv);
+            }
         }
         invoiceAdapter.submitList(result);
+        InvoiceFilters.Totals totals = InvoiceFilters.totals(result);
+        binding.tvInvoiceSummary.setText(getString(R.string.inv_filter_summary, totals.count,
+                InvoiceStatusUi.money(totals.collected), InvoiceStatusUi.money(totals.remaining)));
         if (allInvoices.isEmpty()) {
             binding.stateAdminInvoices.showEmpty(R.string.inv_admin_empty_title,
                     R.string.inv_admin_empty_msg, R.drawable.ic_receipt);

@@ -338,16 +338,31 @@ public class ContractDialogs {
             };
 
             // Khoản trừ vượt tiền cọc (hoàn cọc âm): hỏi lại trước khi trả phòng (không chặn cứng)
-            double refund = moveOutRefund(contract, info, apply, b.etMoDeductions.getText().toString());
-            if (refund < 0) {
+            Runnable checkOwed = () -> {
+                double refund = moveOutRefund(contract, info, apply, b.etMoDeductions.getText().toString());
+                if (refund < 0) {
+                    new MaterialAlertDialogBuilder(ctx)
+                            .setTitle(R.string.mo_confirm_owed_title)
+                            .setMessage(ctx.getString(R.string.mo_confirm_owed_msg, ContractHistoryBinder.money(-refund)))
+                            .setPositiveButton(R.string.mo_confirm_owed_yes, (d, w) -> go.run())
+                            .setNegativeButton(R.string.action_cancel, null)
+                            .show();
+                } else {
+                    go.run();
+                }
+            };
+
+            // Chưa có hóa đơn kỳ hiện tại: sau khi trả phòng hợp đồng chấm dứt nên Rules không cho lập hóa đơn
+            // cuối kỳ nữa. Hỏi lại trước (không chặn cứng, vì có thể đã thu ngoài app).
+            if (!info.hasCurrentInvoice) {
                 new MaterialAlertDialogBuilder(ctx)
-                        .setTitle(R.string.mo_confirm_owed_title)
-                        .setMessage(ctx.getString(R.string.mo_confirm_owed_msg, ContractHistoryBinder.money(-refund)))
-                        .setPositiveButton(R.string.mo_confirm_owed_yes, (d, w) -> go.run())
+                        .setTitle(R.string.mo_confirm_noinv_title)
+                        .setMessage(R.string.mo_confirm_noinv_msg)
+                        .setPositiveButton(R.string.mo_confirm_noinv_yes, (d, w) -> checkOwed.run())
                         .setNegativeButton(R.string.action_cancel, null)
                         .show();
             } else {
-                go.run();
+                checkOwed.run();
             }
         });
     }

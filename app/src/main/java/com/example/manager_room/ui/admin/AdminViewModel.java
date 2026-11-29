@@ -16,6 +16,7 @@ import com.example.manager_room.data.repository.ContractRepository;
 import com.example.manager_room.data.repository.FirestoreListLiveData;
 import com.example.manager_room.data.repository.LoadState;
 import com.example.manager_room.data.repository.Sorters;
+import com.example.manager_room.util.BulkInvoicePlanner;
 import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.util.MeterUsage;
 import com.google.android.gms.tasks.Task;
@@ -479,7 +480,7 @@ public class AdminViewModel extends AndroidViewModel {
             int oldWater = c.oldWater;
             if (!c.hasPrev) {
                 if (initElectricity == null || initWater == null) {
-                    callback.onError("Hãy nhập chỉ số điện và nước đầu kỳ!");
+                    callback.onError(str(R.string.meter_err_need_initial));
                     return;
                 }
                 oldElec = initElectricity;
@@ -487,21 +488,19 @@ public class AdminViewModel extends AndroidViewModel {
             }
 
             if (newElectricity < oldElec) {
-                callback.onError("Chỉ số điện mới (" + newElectricity + ") không được nhỏ hơn số cũ (" + oldElec + ")!");
+                callback.onError(str(R.string.meter_err_elec_below, newElectricity, oldElec));
                 return;
             }
             if (newWater < oldWater) {
-                callback.onError("Chỉ số nước mới (" + newWater + ") không được nhỏ hơn số cũ (" + oldWater + ")!");
+                callback.onError(str(R.string.meter_err_water_below, newWater, oldWater));
                 return;
             }
             if (c.hasNext && newElectricity > c.nextOldElectricity) {
-                callback.onError("Chỉ số điện mới (" + newElectricity + ") không được lớn hơn số cũ của kỳ sau ("
-                        + c.nextOldElectricity + ")!");
+                callback.onError(str(R.string.meter_err_elec_above, newElectricity, c.nextOldElectricity));
                 return;
             }
             if (c.hasNext && newWater > c.nextOldWater) {
-                callback.onError("Chỉ số nước mới (" + newWater + ") không được lớn hơn số cũ của kỳ sau ("
-                        + c.nextOldWater + ")!");
+                callback.onError(str(R.string.meter_err_water_above, newWater, c.nextOldWater));
                 return;
             }
 
@@ -517,14 +516,14 @@ public class AdminViewModel extends AndroidViewModel {
                 updates.put("tenantId", tid);
                 db.collection("meterReadings").document(c.existing.getId()).update(updates)
                         .addOnSuccessListener(v -> callback.onSuccess(
-                                "Đã cập nhật chỉ số điện nước cho tháng " + month + "/" + year))
+                                str(R.string.meter_msg_updated, month, year)))
                         .addOnFailureListener(e -> callback.onError(errorText(e)));
             } else {
                 db.collection("meterReadings")
                         .add(new MeterReading(roomId, currentTenant, month, year,
                                 oldElec, newElectricity, oldWater, newWater))
                         .addOnSuccessListener(ref -> callback.onSuccess(
-                                "Đã lưu chỉ số điện nước tháng " + month + "/" + year))
+                                str(R.string.meter_msg_saved, month, year)))
                         .addOnFailureListener(e -> callback.onError(errorText(e)));
             }
         }).addOnFailureListener(e -> callback.onError(errorText(e)));
@@ -644,6 +643,141 @@ public class AdminViewModel extends AndroidViewModel {
                         }
                     }).addOnFailureListener(e -> callback.onError(errorText(e)));
         }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // ---------- Tạo hóa đơn hàng loạt theo kỳ (Phần 5B) ----------
+    public static class BulkItem {
+        public String roomId;
+        public String roomNumber;
+        public String tenantName = "";
+        public BulkInvoicePlanner.Action action;
+        public long roomPrice;      // giá thuê dùng để tạm tính (giá hợp đồng; lỗi thì giá phòng)
+        public int electricUsage;
+        public int waterUsage;
+    }
+
+    public interface BulkPlanCallback {
+        void onLoaded(List<BulkItem> items);
+        void onError(String error);
+    }
+
+    public static class BulkResult {
+        public int created;
+        public int updated;
+        public List<String> failures = new ArrayList<>();   // "Phòng X: lý do"
+    }
+
+    public interface BulkRunCallback {
+        void onProgress(int done, int total);
+        void onDone(BulkResult result);
+    }
+
+    // Lập kế hoạch: mỗi phòng đang thuê được phân loại bằng BulkInvoicePlanner (cùng thứ tự kiểm tra
+    // với createOrUpdateInvoice). Chỉ đọc, không ghi gì. Sắp xếp theo số phòng trong Java.
+    public void loadBulkPlan(int month, int year, BulkPlanCallback callback) {
+        Task<QuerySnapshot> roomsTask = db.collection("rooms").get();
+        Task<QuerySnapshot> contractsTask = db.collection("contracts").whereEqualTo("status", "ACTIVE").get();
+        Task<QuerySnapshot> readingsTask = db.collection("meterReadings").get();
+        Task<QuerySnapshot> invoicesTask = db.collection("invoices").get();
+
+        Tasks.whenAllSuccess(roomsTask, contractsTask, readingsTask, invoicesTask).addOnSuccessListener(results -> {
+            Calendar now = Calendar.getInstance();
+            final int nowKey = now.get(Calendar.YEAR) * 100 + now.get(Calendar.MONTH) + 1;
+
+            Map<String, Contract> contractByRoom = new HashMap<>();
+            for (DocumentSnapshot d : ((QuerySnapshot) results.get(1)).getDocuments()) {
+                Contract c = d.toObject(Contract.class);
+                if (c != null && c.getRoomId() != null) contractByRoom.put(c.getRoomId(), c);
+            }
+            Map<String, MeterReading> readingByRoom = new HashMap<>();
+            for (DocumentSnapshot d : ((QuerySnapshot) results.get(2)).getDocuments()) {
+                MeterReading r = d.toObject(MeterReading.class);
+                if (r != null && r.getMonth() == month && r.getYear() == year && r.getRoomId() != null) {
+                    readingByRoom.put(r.getRoomId(), r);
+                }
+            }
+            // contractId -> trạng thái hóa đơn của đúng kỳ (có tiền thu thì ưu tiên)
+            Map<String, BulkInvoicePlanner.Existing> existingByContract = new HashMap<>();
+            for (DocumentSnapshot d : ((QuerySnapshot) results.get(3)).getDocuments()) {
+                Invoice inv = d.toObject(Invoice.class);
+                if (inv == null || inv.getContractId() == null
+                        || inv.getMonth() != month || inv.getYear() != year) continue;
+                boolean hasPayment = inv.isPaid() || InvoiceCalculator.collected(inv) > 0;
+                BulkInvoicePlanner.Existing prev = existingByContract.get(inv.getContractId());
+                if (hasPayment || prev == null) {
+                    existingByContract.put(inv.getContractId(), hasPayment
+                            ? BulkInvoicePlanner.Existing.HAS_PAYMENT : BulkInvoicePlanner.Existing.UNPAID);
+                }
+            }
+
+            List<RentalRoom> roomList = new ArrayList<>();
+            for (DocumentSnapshot d : ((QuerySnapshot) results.get(0)).getDocuments()) {
+                RentalRoom r = d.toObject(RentalRoom.class);
+                if (r != null && "RENTED".equals(r.getStatus())) roomList.add(r);
+            }
+            Collections.sort(roomList, Sorters.ROOMS_BY_NUMBER);
+
+            List<BulkItem> items = new ArrayList<>();
+            for (RentalRoom room : roomList) {
+                Contract c = contractByRoom.get(room.getId());
+                MeterReading reading = readingByRoom.get(room.getId());
+                BulkInvoicePlanner.Existing existing = c == null ? BulkInvoicePlanner.Existing.NONE
+                        : existingByContract.getOrDefault(c.getId(), BulkInvoicePlanner.Existing.NONE);
+                BulkItem item = new BulkItem();
+                item.roomId = room.getId();
+                item.roomNumber = room.getRoomNumber();
+                item.tenantName = c == null ? "" : safe(c.getTenantName());
+                item.action = BulkInvoicePlanner.decide(month, year, nowKey,
+                        c != null, c == null ? "" : c.getStartDate(), c == null ? "" : c.getTenantId(),
+                        reading != null, reading == null ? "" : reading.getTenantId(), existing);
+                if (c != null) {
+                    item.roomPrice = Math.round(c.getRentalPrice() > 0 ? c.getRentalPrice() : room.getPrice());
+                }
+                if (reading != null) {
+                    item.electricUsage = MeterUsage.electric(reading);
+                    item.waterUsage = MeterUsage.water(reading);
+                }
+                items.add(item);
+            }
+            callback.onLoaded(items);
+        }).addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // Ghi lần lượt từng phòng (KHÔNG dùng batch: mỗi hóa đơn mới tốn thêm lượt kiểm tra hợp đồng trong
+    // Security Rules, batch bị giới hạn 20 lượt). Mỗi phòng đi qua createOrUpdateInvoice nên mọi kiểm tra
+    // (kỳ, hợp đồng, số liệu, khóa hóa đơn đã thu) giữ nguyên. Chạy lại không tạo trùng.
+    public void createInvoicesBulk(List<BulkItem> items, int month, int year, double electricRate,
+                                   double waterRate, double serviceFee, BulkRunCallback callback) {
+        List<BulkItem> todo = new ArrayList<>();
+        for (BulkItem it : items) {
+            if (BulkInvoicePlanner.writes(it.action)) todo.add(it);
+        }
+        BulkResult result = new BulkResult();
+        runBulkStep(todo, 0, month, year, electricRate, waterRate, serviceFee, result, callback);
+    }
+
+    private void runBulkStep(List<BulkItem> todo, int index, int month, int year, double electricRate,
+                             double waterRate, double serviceFee, BulkResult result, BulkRunCallback callback) {
+        callback.onProgress(index, todo.size());
+        if (index >= todo.size()) {
+            callback.onDone(result);
+            return;
+        }
+        BulkItem item = todo.get(index);
+        createOrUpdateInvoice(item.roomId, month, year, electricRate, waterRate, serviceFee, new SaveCallback() {
+            @Override
+            public void onSuccess(String message) {
+                if (item.action == BulkInvoicePlanner.Action.UPDATE) result.updated++;
+                else result.created++;
+                runBulkStep(todo, index + 1, month, year, electricRate, waterRate, serviceFee, result, callback);
+            }
+
+            @Override
+            public void onError(String error) {
+                result.failures.add(str(R.string.bulk_failure_line, item.roomNumber, error));
+                runBulkStep(todo, index + 1, month, year, electricRate, waterRate, serviceFee, result, callback);
+            }
+        });
     }
 
     // Hóa đơn đã có tiền thu không được xóa (Rules chặn thêm ở máy chủ): hoàn tác thu trước

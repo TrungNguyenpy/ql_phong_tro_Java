@@ -25,7 +25,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_s"
             android:background="@drawable/bg_rounded_sq_12"
-            android:backgroundTint="@color/status_warning_bg"
+            android:backgroundTint="@color/status_red_bg"
             android:orientation="vertical"
             android:padding="12dp"
             android:visibility="gone">
@@ -35,7 +35,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/mo_no_invoice"
                 android:textAppearance="@style/TextAppearance.App.Label"
-                android:textColor="@color/status_warning" />
+                android:textColor="@color/status_red" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnMoCreateInvoice"
