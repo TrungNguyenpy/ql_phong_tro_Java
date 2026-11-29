@@ -19,6 +19,7 @@ import com.example.manager_room.data.repository.Sorters;
 import com.example.manager_room.util.BulkInvoicePlanner;
 import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.util.MeterUsage;
+import com.example.manager_room.util.ReminderMessageBuilder;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentReference;
@@ -837,9 +838,42 @@ public class AdminViewModel extends AndroidViewModel {
                     updates.put("paidAmount", p.newPaidAmount);
                     updates.put("paidAt", paidAt);
                     updates.put("payMethod", method);
+                    // Đã ghi nhận tiền thu thì báo chuyển khoản của người thuê coi như đã được xử lý
+                    updates.put("transferReportedAt", "");
+                    updates.put("transferNote", "");
                     tx.update(ref, updates);
                     return null;
                 }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    // ---------- Báo chuyển khoản / nhắc thu tiền (Phần 6A) ----------
+    // Chủ trọ xóa báo chuyển khoản của người thuê (báo nhầm, chưa thấy tiền về...). Không đổi tiền.
+    public void clearTransferReport(String invoiceId, ActionCallback callback) {
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("transferReportedAt", "");
+        updates.put("transferNote", "");
+        db.collection("invoices").document(invoiceId).update(updates)
+                .addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> callback.onError(errorText(e)));
+    }
+
+    public interface PhoneCallback {
+        /** phone là chuỗi rỗng nếu người thuê chưa có SĐT hợp lệ. */
+        void onLoaded(String phone);
+        void onError(String error);
+    }
+
+    // Đọc SĐT người thuê (1 lượt đọc khi bấm "Nhắc thu tiền"). Lỗi quyền/mạng -> onError, hộp thoại
+    // vẫn mở được và chỉ còn nút Chia sẻ.
+    public void loadTenantPhone(String tenantId, PhoneCallback callback) {
+        if (tenantId == null || tenantId.isEmpty()) {
+            callback.onLoaded("");
+            return;
+        }
+        db.collection("users").document(tenantId).get()
+                .addOnSuccessListener(d -> callback.onLoaded(
+                        ReminderMessageBuilder.cleanPhone(d.exists() ? d.getString("phone") : "")))
                 .addOnFailureListener(e -> callback.onError(errorText(e)));
     }
 

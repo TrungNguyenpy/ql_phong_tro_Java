@@ -69,6 +69,32 @@ public final class InvoiceStatusUi {
         badge.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(ctx, bgRes(s))));
     }
 
+    /** "yyyy-MM-dd HH:mm" -> "dd/MM/yyyy HH:mm"; sai định dạng thì trả nguyên chuỗi, null -> "". */
+    public static String formatStamp(String stamp) {
+        if (stamp == null) return "";
+        if (!InvoiceCalculator.isValidTransferStamp(stamp)) return stamp;
+        return stamp.substring(8, 10) + "/" + stamp.substring(5, 7) + "/" + stamp.substring(0, 4)
+                + " " + stamp.substring(11);
+    }
+
+    /** Gắn nhãn "Đã báo chuyển khoản" (màu primary, dùng được cả chế độ tối) hoặc ẩn nếu không có báo. */
+    public static void applyTransferBadge(Context ctx, TextView badge, TextView note, Invoice inv) {
+        if (!InvoiceCalculator.showTransferReport(inv)) {
+            badge.setVisibility(android.view.View.GONE);
+            note.setVisibility(android.view.View.GONE);
+            return;
+        }
+        badge.setVisibility(android.view.View.VISIBLE);
+        badge.setText(ctx.getString(R.string.xfer_badge, formatStamp(inv.getTransferReportedAt())));
+        String n = inv.getTransferNote();
+        if (n == null || n.trim().isEmpty()) {
+            note.setVisibility(android.view.View.GONE);
+        } else {
+            note.setVisibility(android.view.View.VISIBLE);
+            note.setText(ctx.getString(R.string.xfer_note_line, n.trim()));
+        }
+    }
+
     public static String money(long v) {
         return String.format(new Locale("vi", "VN"), "%,dđ", v);
     }

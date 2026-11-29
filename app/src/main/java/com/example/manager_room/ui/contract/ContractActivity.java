@@ -217,18 +217,20 @@ public class ContractActivity extends AppCompatActivity {
     private void showLandlordDialog() {
         String[] keys = {LandlordInfo.NAME, LandlordInfo.CCCD, LandlordInfo.PHONE, LandlordInfo.ADDRESS,
                 LandlordInfo.PROPERTY, LandlordInfo.PAY_DAY, LandlordInfo.ELEC, LandlordInfo.WATER,
-                LandlordInfo.SERVICE, LandlordInfo.DEFAULT_TERMS};
+                LandlordInfo.SERVICE, LandlordInfo.DEFAULT_TERMS, LandlordInfo.TRANSFER_INFO};
         String[] labels = {getString(R.string.ct_ll_name), getString(R.string.ct_ll_cccd),
                 getString(R.string.ct_ll_phone), getString(R.string.ct_ll_address),
                 getString(R.string.ct_ll_property), getString(R.string.ct_ll_pay_day),
                 getString(R.string.ct_ll_elec), getString(R.string.ct_ll_water),
                 getString(R.string.landlord_service_fee_label),
-                getString(R.string.ct_ll_default_terms)};
+                getString(R.string.ct_ll_default_terms),
+                getString(R.string.ct_ll_transfer_info)};
         int[] types = {InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE,
                 InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_TEXT,
                 InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_NUMBER,
                 InputType.TYPE_CLASS_NUMBER,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE};
 
         LinearLayout container = newContainer();
@@ -240,6 +242,11 @@ public class ContractActivity extends AppCompatActivity {
             ItemFormFieldBinding f = ItemFormFieldBinding.inflate(getLayoutInflater(), container, false);
             f.tvFieldLabel.setText(labels[i]);
             f.etFieldValue.setInputType(types[i]);
+            if (LandlordInfo.TRANSFER_INFO.equals(keys[i])) {
+                // Giới hạn 500 ký tự ngay lúc nhập (không bị mất nội dung khi hộp thoại đóng lại)
+                f.etFieldValue.setFilters(new android.text.InputFilter[]{
+                        new android.text.InputFilter.LengthFilter(LandlordInfo.TRANSFER_INFO_MAX)});
+            }
             f.etFieldValue.setText(landlord.get(keys[i]));
             container.addView(f.getRoot());
             fields.add(f);

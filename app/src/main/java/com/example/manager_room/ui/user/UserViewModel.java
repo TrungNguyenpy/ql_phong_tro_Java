@@ -24,6 +24,9 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseUser;
+import com.example.manager_room.util.InvoiceCalculator;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 
@@ -110,6 +113,62 @@ public class UserViewModel extends AndroidViewModel {
         return new FirestoreListLiveData<MeterReading>(
                 db.collection("meterReadings").whereEqualTo("roomId", roomId).whereEqualTo("tenantId", uid),
                 d -> d.toObject(MeterReading.class), Sorters.READINGS_NEWEST_FIRST);
+    }
+
+    // ---------- Báo chuyển khoản (Phần 6A) ----------
+    // Người thuê báo "đã chuyển khoản": chỉ ghi 2 trường transferReportedAt/transferNote (Rules chặn mọi
+    // trường khác). Kiểm tra lại trên bản mới nhất trong transaction; không đổi trạng thái hóa đơn.
+    public void reportTransfer(String invoiceId, String note, UpdateCallback callback) {
+        String clean = InvoiceCalculator.normalizeTransferNote(note);
+        if (!InvoiceCalculator.isValidTransferNote(clean)) {
+            callback.onError(getApplication().getString(R.string.xfer_err_note_long, InvoiceCalculator.TRANSFER_NOTE_MAX));
+            return;
+        }
+        writeTransfer(invoiceId, InvoiceCalculator.transferStampNow(), clean, callback);
+    }
+
+    // Hủy báo: đưa cả hai trường về rỗng (Rules cho phép với hóa đơn còn nợ của chính mình)
+    public void cancelTransferReport(String invoiceId, UpdateCallback callback) {
+        writeTransfer(invoiceId, "", "", callback);
+    }
+
+    private void writeTransfer(String invoiceId, String stamp, String note, UpdateCallback callback) {
+        DocumentReference ref = db.collection("invoices").document(invoiceId);
+        db.runTransaction(tx -> {
+                    DocumentSnapshot d = tx.get(ref);
+                    if (!d.exists()) {
+                        throw new FirebaseFirestoreException(getApplication().getString(R.string.xfer_err_gone),
+                                FirebaseFirestoreException.Code.NOT_FOUND);
+                    }
+                    Boolean paid = d.getBoolean("paid");
+                    Double paidAmt = d.getDouble("paidAmount");
+                    Double total = d.getDouble("totalAmount");
+                    String method = d.getString("payMethod");
+                    if (!InvoiceCalculator.canReportTransfer(Boolean.TRUE.equals(paid),
+                            paidAmt == null ? 0 : paidAmt, total == null ? 0 : total, method == null ? "" : method)) {
+                        throw new FirebaseFirestoreException(getApplication().getString(R.string.xfer_err_not_allowed),
+                                FirebaseFirestoreException.Code.FAILED_PRECONDITION);
+                    }
+                    tx.update(ref, "transferReportedAt", stamp, "transferNote", note);
+                    return null;
+                }).addOnSuccessListener(v -> callback.onSuccess())
+                .addOnFailureListener(e -> {
+                    String msg;
+                    if (e instanceof FirebaseFirestoreException) {
+                        FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) e).getCode();
+                        if (code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            msg = getApplication().getString(R.string.state_error_permission);
+                        } else if (code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                            msg = getApplication().getString(R.string.err_network);
+                        } else {
+                            msg = e.getMessage() != null ? e.getMessage()
+                                    : getApplication().getString(R.string.xfer_err_generic);
+                        }
+                    } else {
+                        msg = getApplication().getString(R.string.xfer_err_generic);
+                    }
+                    callback.onError(msg);
+                });
     }
 
     public void updateProfile(String fullName, String phone, String identityCard, String address,

@@ -12,7 +12,11 @@ public class LandlordInfo {
             ADDRESS = "address", PROPERTY = "property",
             PAY_DAY = "pay_day", ELEC = "elec_rate", WATER = "water_rate",
             SERVICE = "service_fee",
-            DEFAULT_TERMS = "default_terms";
+            DEFAULT_TERMS = "default_terms",
+            // Phần 6A: hướng dẫn chuyển khoản (văn bản tự do, <= TRANSFER_INFO_MAX ký tự); người thuê đọc được
+            TRANSFER_INFO = "transfer_info";
+
+    public static final int TRANSFER_INFO_MAX = 500;
 
     public interface SaveCallback {
         void onSuccess();

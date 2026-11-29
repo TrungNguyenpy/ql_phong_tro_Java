@@ -688,4 +688,57 @@ Hóa đơn chưa thu: %3$d (%4$s)</string>
     <string name="meter_err_water_above">Chỉ số nước mới (%1$d) không được lớn hơn số cũ của kỳ sau (%2$d)!</string>
     <string name="meter_msg_updated">Đã cập nhật chỉ số điện nước cho tháng %1$d/%2$d</string>
     <string name="meter_msg_saved">Đã lưu chỉ số điện nước tháng %1$d/%2$d</string>
+
+    <!-- Phần 6A: tin nhắn nhắc thu tiền (tham số: 1 tên, 2 tháng, 3 năm, 4 phòng, 5 số tiền, 6 hạn) -->
+    <string name="remind_msg_normal">Chào %1$s, hóa đơn phòng %4$s tháng %2$d/%3$d còn %5$s, hạn thanh toán %6$s. Bạn vui lòng thanh toán đúng hạn nhé.</string>
+    <string name="remind_msg_overdue">Chào %1$s, hóa đơn phòng %4$s tháng %2$d/%3$d còn %5$s đã quá hạn từ %6$s. Bạn vui lòng thanh toán sớm giúp mình nhé.</string>
+    <string name="remind_msg_nodue">Chào %1$s, hóa đơn phòng %4$s tháng %2$d/%3$d còn %5$s chưa thanh toán. Bạn vui lòng thanh toán sớm nhé.</string>
+    <string name="remind_msg_sign">Cảm ơn bạn. %1$s</string>
+    <string name="remind_default_name">bạn</string>
+
+    <!-- Phần 6A: báo chuyển khoản / nhắc thu tiền -->
+    <string name="ct_ll_transfer_info">Hướng dẫn chuyển khoản (ngân hàng, số tài khoản, chủ tài khoản; người thuê đọc được, tối đa 500 ký tự)</string>
+    <string name="xfer_badge">Đã báo chuyển khoản · %1$s</string>
+    <string name="xfer_note_line">Ghi chú: %1$s</string>
+    <string name="xfer_btn_report">Tôi đã chuyển khoản</string>
+    <string name="xfer_btn_cancel">Hủy báo</string>
+    <string name="xfer_btn_guide">Hướng dẫn chuyển khoản</string>
+    <string name="xfer_btn_remind">Nhắc thu tiền</string>
+    <string name="xfer_btn_clear">Xóa báo cáo</string>
+    <string name="xfer_report_title">Báo đã chuyển khoản</string>
+    <string name="xfer_report_summary">Hóa đơn tháng %1$d/%2$d, còn nợ %3$s. Chủ trọ sẽ kiểm tra tiền về rồi ghi nhận thu; việc báo này không đổi trạng thái hóa đơn.</string>
+    <string name="xfer_report_suggest_label">Nội dung chuyển khoản gợi ý</string>
+    <string name="xfer_report_copy">Sao chép</string>
+    <string name="xfer_report_note_label">Ghi chú cho chủ trọ (không bắt buộc)</string>
+    <string name="xfer_report_send">Gửi báo</string>
+    <string name="xfer_reported_ok">Đã gửi báo chuyển khoản cho chủ trọ</string>
+    <string name="xfer_cancel_title">Hủy báo chuyển khoản?</string>
+    <string name="xfer_cancel_msg">Chủ trọ sẽ không còn thấy bạn đã báo chuyển khoản cho hóa đơn này.</string>
+    <string name="xfer_cancel_ok">Đã hủy báo chuyển khoản</string>
+    <string name="xfer_guide_title">Hướng dẫn chuyển khoản</string>
+    <string name="xfer_guide_empty">Chủ trọ chưa cập nhật thông tin chuyển khoản. Bạn vui lòng hỏi trực tiếp chủ trọ.</string>
+    <string name="xfer_copied">Đã sao chép</string>
+    <string name="xfer_close">Đóng</string>
+    <string name="xfer_err_note_long">Ghi chú tối đa %1$d ký tự!</string>
+    <string name="xfer_err_gone">Hóa đơn không còn tồn tại!</string>
+    <string name="xfer_err_not_allowed">Hóa đơn này đã thu đủ nên không thể báo chuyển khoản.</string>
+    <string name="xfer_err_generic">Không gửi được, vui lòng thử lại!</string>
+    <string name="xfer_clear_title">Xóa báo chuyển khoản?</string>
+    <string name="xfer_clear_msg">Chỉ xóa lời báo của người thuê, không đổi số tiền đã thu của hóa đơn.</string>
+    <string name="xfer_clear_ok">Đã xóa báo chuyển khoản</string>
+    <string name="remind_title">Nhắc thu tiền</string>
+    <string name="remind_to">Gửi tới: %1$s</string>
+    <string name="remind_no_phone">Người thuê chưa có số điện thoại hợp lệ, bạn chỉ có thể chia sẻ nội dung qua ứng dụng khác.</string>
+    <string name="remind_phone_error">Không đọc được số điện thoại (%1$s). Bạn vẫn có thể chia sẻ nội dung qua ứng dụng khác.</string>
+    <string name="remind_message_label">Nội dung tin nhắn (có thể sửa)</string>
+    <string name="remind_counter">%1$d ký tự · khoảng %2$d tin SMS (có dấu tiếng Việt nên tính 70 ký tự/tin)</string>
+    <string name="remind_btn_sms">Nhắn SMS</string>
+    <string name="remind_btn_share">Chia sẻ</string>
+    <string name="remind_empty_message">Nội dung tin nhắn đang trống!</string>
+    <string name="remind_err_no_sms_app">Máy không có ứng dụng nhắn tin. Hãy dùng nút Chia sẻ.</string>
+    <string name="remind_err_no_share_app">Không có ứng dụng nào để chia sẻ.</string>
+    <string name="remind_share_chooser">Chia sẻ nhắc thu tiền</string>
+    <string name="inv_detail_reading_electric">Điện: số cũ %1$d → số mới %2$d · dùng %3$d kWh</string>
+    <string name="inv_detail_reading_water">Nước: số cũ %1$d → số mới %2$d · dùng %3$d m³</string>
+    <string name="inv_detail_transfer">Báo chuyển khoản</string>
 </resources>

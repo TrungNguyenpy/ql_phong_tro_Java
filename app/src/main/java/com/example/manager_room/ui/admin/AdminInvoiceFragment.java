@@ -26,6 +26,7 @@ import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.util.InvoiceFilters;
 import com.example.manager_room.util.LandlordInfo;
 import com.example.manager_room.util.PdfActions;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.tabs.TabLayout;
 
 import java.util.ArrayList;
@@ -94,6 +95,33 @@ public class AdminInvoiceFragment extends Fragment {
                         toast(error);
                     }
                 });
+            }
+
+            @Override
+            public void onRemind(Invoice invoice) {
+                ReminderDialogs.show(requireContext(), adminViewModel, invoice, landlordInfo,
+                        landlordInfo.get(LandlordInfo.PAY_DAY));
+            }
+
+            @Override
+            public void onClearTransferReport(Invoice invoice) {
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.xfer_clear_title)
+                        .setMessage(R.string.xfer_clear_msg)
+                        .setPositiveButton(R.string.xfer_btn_clear, (d, w) ->
+                                adminViewModel.clearTransferReport(invoice.getId(), new AdminViewModel.ActionCallback() {
+                                    @Override
+                                    public void onSuccess() {
+                                        toast(getString(R.string.xfer_clear_ok));
+                                    }
+
+                                    @Override
+                                    public void onError(String error) {
+                                        toast(error);
+                                    }
+                                }))
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show();
             }
         }, true);
 

@@ -24,6 +24,11 @@ public class Invoice {
     private double paidAmount;     // số đã thu cộng dồn (đồng), 0 nếu chưa thu
     private String paidAt = "";    // ngày thu gần nhất "yyyy-MM-dd", "" nếu chưa/không rõ
     private String payMethod = ""; // "CASH" | "TRANSFER" | "DEPOSIT" (trừ cọc khi trả phòng) | ""
+    // Phần 6A: người thuê báo "Tôi đã chuyển khoản" (chỉ là thông báo, KHÔNG làm hóa đơn thành đã thu).
+    // Mặc định "" để hóa đơn cũ không hỏng. KHÔNG thêm getter kiểu isXxx() vào lớp này (Firestore sẽ
+    // ghi thêm trường khi add/set); phép kiểm tra nằm ở InvoiceCalculator.
+    private String transferReportedAt = ""; // "yyyy-MM-dd HH:mm" lúc báo, "" nếu chưa báo
+    private String transferNote = "";       // ghi chú của người thuê (tối đa 200 ký tự), "" nếu không có
 
     public Invoice() { }
 
@@ -65,4 +70,8 @@ public class Invoice {
     public void setPaidAt(String v) { this.paidAt = v == null ? "" : v; }
     public String getPayMethod() { return payMethod; }
     public void setPayMethod(String v) { this.payMethod = v == null ? "" : v; }
+    public String getTransferReportedAt() { return transferReportedAt; }
+    public void setTransferReportedAt(String v) { this.transferReportedAt = v == null ? "" : v; }
+    public String getTransferNote() { return transferNote; }
+    public void setTransferNote(String v) { this.transferNote = v == null ? "" : v; }
 }

@@ -187,4 +187,67 @@ public final class InvoiceCalculator {
     public static boolean isValidMethod(String m) {
         return METHOD_CASH.equals(m) || METHOD_TRANSFER.equals(m) || METHOD_DEPOSIT.equals(m);
     }
+
+    // ---------- Báo chuyển khoản của người thuê (Phần 6A) ----------
+    // Báo chuyển khoản CHỈ là thông báo: không đổi paid/paidAmount/trạng thái 4 mức.
+
+    /** Số ký tự tối đa của ghi chú (khớp Rules: transferNote.size() <= 200). */
+    public static final int TRANSFER_NOTE_MAX = 200;
+
+    /** Định dạng thời điểm báo, lưu thành chuỗi (khớp regex trong Rules). */
+    public static final String TRANSFER_STAMP_PATTERN = "yyyy-MM-dd HH:mm";
+
+    /**
+     * Người thuê được báo / hủy báo chuyển khoản khi hóa đơn CHƯA THU ĐỦ (chưa thu hoặc đã thu một
+     * phần đều được) và không phải khoản trừ cọc. PHẢI khớp {@code tenantReportOk()} trong
+     * firestore.rules: {@code paid != true && paidAmount < totalAmount - 1 && payMethod != DEPOSIT}
+     * (cùng sai số 1 đồng), dùng số liệu thô để không lệch với Rules khi tổng tiền có phần lẻ.
+     */
+    public static boolean canReportTransfer(boolean paid, double paidAmount, double totalAmount,
+                                            String payMethod) {
+        return !paid && !METHOD_DEPOSIT.equals(payMethod) && paidAmount < totalAmount - 1;
+    }
+
+    public static boolean canReportTransfer(Invoice inv) {
+        return canReportTransfer(inv.isPaid(), inv.getPaidAmount(), inv.getTotalAmount(), inv.getPayMethod());
+    }
+
+    /** Hóa đơn đang có báo chuyển khoản (chuỗi thời điểm khác rỗng). */
+    public static boolean hasTransferReport(String reportedAt) {
+        return reportedAt != null && !reportedAt.trim().isEmpty();
+    }
+
+    public static boolean hasTransferReport(Invoice inv) {
+        return hasTransferReport(inv.getTransferReportedAt());
+    }
+
+    /**
+     * Báo cáo còn cần hiển thị: có báo và hóa đơn vẫn chưa thu đủ. Khi chủ trọ ghi nhận thu đủ, báo
+     * cáo cũ (nếu còn sót) bị ẩn; ghi nhận thu cũng tự xóa báo cáo.
+     */
+    public static boolean showTransferReport(Invoice inv) {
+        return hasTransferReport(inv) && canReportTransfer(inv);
+    }
+
+    /** Cắt khoảng trắng hai đầu; null thành "". */
+    public static String normalizeTransferNote(String raw) {
+        return raw == null ? "" : raw.trim();
+    }
+
+    public static boolean isValidTransferNote(String note) {
+        return note != null && note.length() <= TRANSFER_NOTE_MAX;
+    }
+
+    /** Chuỗi thời điểm hợp lệ: "yyyy-MM-dd HH:mm" (đúng regex của Rules). */
+    public static boolean isValidTransferStamp(String stamp) {
+        return stamp != null && stamp.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$");
+    }
+
+    public static String transferStamp(Date when) {
+        return new SimpleDateFormat(TRANSFER_STAMP_PATTERN, Locale.US).format(when);
+    }
+
+    public static String transferStampNow() {
+        return transferStamp(new Date());
+    }
 }

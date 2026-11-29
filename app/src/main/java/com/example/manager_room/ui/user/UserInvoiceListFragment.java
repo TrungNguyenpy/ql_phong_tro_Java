@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -18,6 +19,7 @@ import com.example.manager_room.databinding.FragmentUserInvoiceListBinding;
 import com.example.manager_room.util.InvoiceCalculator;
 import com.example.manager_room.util.LandlordInfo;
 import com.example.manager_room.util.PdfActions;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.tabs.TabLayout;
 
 import java.util.ArrayList;
@@ -68,6 +70,28 @@ public class UserInvoiceListFragment extends Fragment {
             public void onDeleteInvoice(Invoice invoice) {
                 // Người thuê không có quyền xóa hóa đơn
             }
+
+            @Override
+            public void onReportTransfer(Invoice invoice) {
+                TransferDialogs.showReport(requireContext(), invoice, note ->
+                        userViewModel.reportTransfer(invoice.getId(), note, transferResult(R.string.xfer_reported_ok)));
+            }
+
+            @Override
+            public void onCancelTransferReport(Invoice invoice) {
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.xfer_cancel_title)
+                        .setMessage(R.string.xfer_cancel_msg)
+                        .setPositiveButton(R.string.xfer_btn_cancel, (d, w) ->
+                                userViewModel.cancelTransferReport(invoice.getId(), transferResult(R.string.xfer_cancel_ok)))
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show();
+            }
+
+            @Override
+            public void onShowTransferGuide(Invoice invoice) {
+                TransferDialogs.showGuide(requireContext(), landlordInfo.get(LandlordInfo.TRANSFER_INFO));
+            }
         }, false);
 
         binding.rvInvoices.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -106,6 +130,20 @@ public class UserInvoiceListFragment extends Fragment {
             @Override public void onTabUnselected(TabLayout.Tab tab) { }
             @Override public void onTabReselected(TabLayout.Tab tab) { }
         });
+    }
+
+    private UserViewModel.UpdateCallback transferResult(int okMsg) {
+        return new UserViewModel.UpdateCallback() {
+            @Override
+            public void onSuccess() {
+                if (binding != null) Toast.makeText(requireContext(), okMsg, Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String error) {
+                if (binding != null) Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show();
+            }
+        };
     }
 
     // "Chưa thu" = còn nợ (chưa thu, thu một phần, quá hạn); "Đã thu" = đã thu đủ (cùng cách tính với Admin)

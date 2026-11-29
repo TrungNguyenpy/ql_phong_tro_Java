@@ -61,6 +61,29 @@ service cloud.firestore {
         && (d.get('paid', false) != true || d.get('paidAmount', 0) >= d.totalAmount - 1);
     }
 
+    // ---- Người thuê báo "Tôi đã chuyển khoản" (Phần 6A) ----
+    // Chỉ dùng được trong update (cần resource). Người thuê ghi ĐƯỢC DUY NHẤT 2 trường
+    // transferReportedAt / transferNote, trên hóa đơn của chính mình (tenantId == uid), khi hóa đơn
+    // chưa thu đủ (kể cả đã thu một phần). Không đụng được paid, paidAmount, paidAt, payMethod, các
+    // khoản tiền, tenantId... vì hasOnly chặn mọi trường khác. Hủy báo = ghi cả hai về "".
+    // Trường có thể chưa tồn tại trên hóa đơn cũ nên luôn đọc bằng get(tên, mặc định).
+    function tenantReportOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return isMine()
+        && invoiceChangedKeys().hasOnly(['transferReportedAt', 'transferNote'])
+        // chưa thu đủ (cùng sai số +-1 đồng như invoicePaymentFieldsOk); khoản trừ cọc luôn là đã thu
+        && before.get('paid', false) != true
+        && before.get('paidAmount', 0) < before.get('totalAmount', 0) - 1
+        && before.get('payMethod', '') != 'DEPOSIT'
+        // giá trị mới hợp lệ: hoặc cả hai rỗng (hủy báo), hoặc có thời điểm dạng yyyy-MM-dd HH:mm
+        && after.get('transferReportedAt', '') is string
+        && after.get('transferNote', '') is string
+        && after.get('transferNote', '').size() <= 200
+        && ((after.get('transferReportedAt', '') == '' && after.get('transferNote', '') == '')
+            || after.get('transferReportedAt', '').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}$'));
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid)
@@ -118,15 +141,19 @@ service cloud.firestore {
         && request.resource.data.get('paidAmount', 0) == 0;
       // Hóa đơn đã có tiền thu (đủ hoặc một phần) phải hoàn tác thu trước khi xóa
       allow delete: if isAdmin() && !invoiceHasPayment();
-      allow update: if isAdmin()
-        // đã có tiền thu: chỉ đổi trường thanh toán (hoặc roomNumber), không đổi tiền
+      // Admin (điều kiện cũ + 2 trường báo chuyển khoản được phép đổi kể cả khi đã có tiền thu)
+      // HOẶC người thuê báo/hủy báo chuyển khoản (tenantReportOk)
+      allow update: if (isAdmin()
+        // đã có tiền thu: chỉ đổi trường thanh toán (hoặc roomNumber, báo chuyển khoản), không đổi tiền
         && (!invoiceHasPayment()
-            || invoiceChangedKeys().hasOnly(['paid', 'paidAmount', 'paidAt', 'payMethod', 'roomNumber']))
+            || invoiceChangedKeys().hasOnly(['paid', 'paidAmount', 'paidAt', 'payMethod', 'roomNumber',
+                                             'transferReportedAt', 'transferNote']))
         // khoản trừ vào cọc khi trả phòng (DEPOSIT) không đổi trạng thái được
         && (resource.data.get('payMethod', '') != 'DEPOSIT'
             || invoiceChangedKeys().hasOnly(['roomNumber']))
         && (!invoiceChangedKeys().hasAny(['paid', 'paidAmount', 'paidAt', 'payMethod'])
-            || invoicePaymentFieldsOk());
+            || invoicePaymentFieldsOk()))
+        || tenantReportOk();
     }
 
     match /settings/{doc} {
