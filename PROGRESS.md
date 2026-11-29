@@ -227,4 +227,4 @@ Cần xác nhận / dọn nhỏ (chưa xác nhận đã làm):
 
 Tồn đọng sau 6A (29/11/2026): (a) [XONG] build và chạy thử 6A; (b) [XONG] publish `firestore.rules` mới; (c) chủ trọ nhập "Hướng dẫn chuyển khoản" trong Thông tin chủ trọ; (d) hóa đơn tạo trước 6A không có hai trường mới, Firestore trả mặc định "" nên hiển thị bình thường; (e) tính cước SMS do nhà mạng của chủ trọ, app chỉ ước lượng số tin; (f) báo chuyển khoản chưa có thông báo đẩy/nhắc tự động cho chủ trọ (để Phần 7), chủ trọ thấy huy hiệu khi mở tab Hóa đơn; (g) 6B và 6C chưa làm.
 
-Tồn đọng sau 6B (29/11/2026): (a) build và chạy thử 6B bằng 2 máy; (b) chuỗi cứng còn lại ở `item_meter_history.xml` và các màn khác (dọn dần); (c) 6C chờ user quyết định; (d) tablet: cân nhắc nâng `content_max_width` nếu muốn hai cột rộng hơn.
+Tồn đọng sau 6B (29/11/2026): (a) [XONG] build và chạy thử 6B; (b) chuỗi cứng còn lại ở item_meter_history.xml và các màn khác (dọn dần); (c) 6C chờ user quyết định; (d) tablet: cân nhắc nâng content_max_width nếu muốn hai cột rộng hơn.
