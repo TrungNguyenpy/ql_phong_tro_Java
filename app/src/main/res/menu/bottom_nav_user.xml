@@ -3,21 +3,21 @@
     <item
         android:id="@+id/navigation_user_home"
         android:icon="@drawable/ic_dashboard"
-        android:title="Trang chính" />
+        android:title="@string/nav_user_home" />
     <item
         android:id="@+id/navigation_user_meter"
         android:icon="@drawable/ic_bolt"
-        android:title="Điện nước" />
+        android:title="@string/nav_user_meter" />
     <item
         android:id="@+id/navigation_user_contract"
         android:icon="@drawable/ic_contract"
-        android:title="Hợp đồng" />
+        android:title="@string/nav_user_contract" />
     <item
         android:id="@+id/navigation_user_invoices"
         android:icon="@drawable/ic_receipt"
-        android:title="Hóa đơn" />
+        android:title="@string/nav_user_invoices" />
     <item
         android:id="@+id/navigation_user_profile"
         android:icon="@drawable/ic_person"
-        android:title="Cá nhân" />
+        android:title="@string/nav_user_profile" />
 </menu>

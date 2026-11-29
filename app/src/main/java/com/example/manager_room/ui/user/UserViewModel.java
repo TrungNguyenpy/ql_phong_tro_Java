@@ -1,10 +1,14 @@
 package com.example.manager_room.ui.user;
 
 import android.app.Application;
+import android.graphics.Bitmap;
 
 import androidx.annotation.NonNull;
+import androidx.fragment.app.Fragment;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.Transformations;
 
 import com.example.manager_room.R;
@@ -30,9 +34,41 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 
+import com.example.manager_room.util.RoomImageUtils;
+
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 public class UserViewModel extends AndroidViewModel {
+    /**
+     * Lấy UserViewModel dùng chung cho cả 5 tab (phạm vi Activity). KHÓA theo UID đang đăng nhập: tài khoản
+     * khác sẽ nhận một instance MỚI, không bao giờ dùng lại dữ liệu, ảnh phòng hay trạng thái "đã tải" của
+     * tài khoản trước. (Xem thêm UserMainActivity: mất phiên đăng nhập thì đóng màn hình; Activity đóng
+     * thì ViewModel bị xóa và onCleared dọn bộ nhớ.)
+     */
+    public static UserViewModel of(Fragment fragment) {
+        FirebaseUser u = FirebaseAuth.getInstance().getCurrentUser();
+        String key = "UserViewModel:" + (u != null ? u.getUid() : "none");
+        return new ViewModelProvider(fragment.requireActivity()).get(key, UserViewModel.class);
+    }
+
+    /** Trạng thái ảnh phòng (Phần 6B). */
+    public static final class PhotoState {
+        public enum Status { LOADING, LOADED, NONE, ERROR }
+
+        public final Status status;
+        public final Bitmap bitmap;   // chỉ khác null khi LOADED
+
+        private PhotoState(Status status, Bitmap bitmap) {
+            this.status = status;
+            this.bitmap = bitmap;
+        }
+    }
+
     private final FirebaseFirestore db = FirebaseFirestore.getInstance();
     private final FirebaseAuth auth = FirebaseAuth.getInstance();
     private final String uid;
@@ -41,6 +77,12 @@ public class UserViewModel extends AndroidViewModel {
     private final LiveData<Contract> activeContract;
     private final FirestoreListLiveData<Invoice> myInvoices;
     private final FirestoreListLiveData<Contract> myContracts;
+
+    private final Map<String, MutableLiveData<PhotoState>> photos = new HashMap<>();
+    private final Map<String, FirestoreDocLiveData<RentalRoom>> rooms = new HashMap<>();
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+    private final LiveData<RentalRoom> activeRoom;
+    private final LiveData<PhotoState> activeRoomPhoto;
 
     public interface UpdateCallback {
         void onSuccess();
@@ -72,6 +114,21 @@ public class UserViewModel extends AndroidViewModel {
         myInvoices = new FirestoreListLiveData<Invoice>(
                 db.collection("invoices").whereEqualTo("tenantId", uid),
                 d -> d.toObject(Invoice.class), Sorters.INVOICES_NEWEST_FIRST);
+
+        // Phòng và ảnh phòng của hợp đồng đang hiệu lực (đổi hợp đồng thì tự chuyển nguồn, không chồng listener)
+        activeRoom = Transformations.switchMap(activeContract, c ->
+                c == null || c.getRoomId() == null ? new MutableLiveData<RentalRoom>(null) : getRoomById(c.getRoomId()));
+        activeRoomPhoto = Transformations.switchMap(activeContract, c ->
+                c == null || c.getRoomId() == null ? new MutableLiveData<PhotoState>(null) : getRoomPhoto(c.getRoomId()));
+    }
+
+    @Override
+    protected void onCleared() {
+        // Activity đóng (đăng xuất, thoát): hủy giải mã ảnh đang chạy và thả ảnh khỏi bộ nhớ
+        imageExecutor.shutdownNow();
+        photos.clear();
+        rooms.clear();
+        super.onCleared();
     }
 
     public String getUid() { return uid; }
@@ -97,9 +154,69 @@ public class UserViewModel extends AndroidViewModel {
 
     public void retryMyInvoices() { myInvoices.retry(); }
 
+    // Mỗi phòng chỉ một listener, dùng lại giữa các lần gọi (trước 6B mỗi lần gọi tạo một listener mới)
     public LiveData<RentalRoom> getRoomById(String roomId) {
-        return new FirestoreDocLiveData<RentalRoom>(db.collection("rooms").document(roomId),
-                d -> d.toObject(RentalRoom.class));
+        FirestoreDocLiveData<RentalRoom> live = rooms.get(roomId);
+        if (live == null) {
+            live = new FirestoreDocLiveData<RentalRoom>(db.collection("rooms").document(roomId),
+                    d -> d.toObject(RentalRoom.class));
+            rooms.put(roomId, live);
+        }
+        return live;
+    }
+
+    public LiveData<RentalRoom> getActiveRoom() { return activeRoom; }
+
+    public LiveData<PhotoState> getActiveRoomPhoto() { return activeRoomPhoto; }
+
+    /**
+     * Ảnh phòng: đọc ĐÚNG 1 tài liệu roomImages/{roomId} một lần, giải mã ở luồng nền một lần rồi giữ
+     * Bitmap trong ViewModel (đổi tab, xoay màn hình không đọc/giải mã lại). Lỗi thì ERROR, thử lại bằng
+     * retryRoomPhoto. Không có ảnh thì NONE.
+     */
+    public LiveData<PhotoState> getRoomPhoto(String roomId) {
+        MutableLiveData<PhotoState> live = photos.get(roomId);
+        if (live == null) {
+            live = new MutableLiveData<>(new PhotoState(PhotoState.Status.LOADING, null));
+            photos.put(roomId, live);
+            loadPhoto(roomId, live);
+        }
+        return live;
+    }
+
+    public void retryRoomPhoto(String roomId) {
+        MutableLiveData<PhotoState> live = photos.get(roomId);
+        PhotoState cur = live == null ? null : live.getValue();
+        if (live == null || cur == null || cur.status != PhotoState.Status.ERROR) return;
+        live.setValue(new PhotoState(PhotoState.Status.LOADING, null));
+        loadPhoto(roomId, live);
+    }
+
+    private void loadPhoto(String roomId, MutableLiveData<PhotoState> live) {
+        db.collection("roomImages").document(roomId).get()
+                .addOnSuccessListener(doc -> {
+                    String data = doc.exists() ? doc.getString("data") : null;
+                    if (data == null || data.isEmpty()) {
+                        live.setValue(new PhotoState(PhotoState.Status.NONE, null));
+                        return;
+                    }
+                    try {
+                        imageExecutor.execute(() -> {
+                            Bitmap bmp = null;
+                            try {
+                                bmp = RoomImageUtils.fromBase64(data);
+                            } catch (RuntimeException | OutOfMemoryError ignored) {
+                                // để bmp = null: báo lỗi, không làm sập ứng dụng
+                            }
+                            live.postValue(bmp != null
+                                    ? new PhotoState(PhotoState.Status.LOADED, bmp)
+                                    : new PhotoState(PhotoState.Status.ERROR, null));
+                        });
+                    } catch (RejectedExecutionException e) {
+                        // ViewModel đã bị hủy: bỏ qua
+                    }
+                })
+                .addOnFailureListener(e -> live.setValue(new PhotoState(PhotoState.Status.ERROR, null)));
     }
 
     public LiveData<Invoice> getLatestInvoice(String contractId) {

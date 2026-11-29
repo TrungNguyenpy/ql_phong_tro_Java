@@ -9,7 +9,6 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.example.manager_room.R;
@@ -46,7 +45,7 @@ public class UserInvoiceListFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        userViewModel = new ViewModelProvider(this).get(UserViewModel.class);
+        userViewModel = UserViewModel.of(this);
 
         adapter = new InvoiceAdapter(new InvoiceAdapter.OnInvoiceClickListener() {
             @Override

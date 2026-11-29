@@ -7,25 +7,25 @@
     <fragment
         android:id="@+id/navigation_user_home"
         android:name="com.example.manager_room.ui.user.UserHomeFragment"
-        android:label="Trang chính" />
+        android:label="@string/nav_user_home" />
 
     <fragment
         android:id="@+id/navigation_user_meter"
         android:name="com.example.manager_room.ui.user.UserMeterFragment"
-        android:label="Điện nước" />
+        android:label="@string/nav_user_meter" />
 
     <fragment
         android:id="@+id/navigation_user_contract"
         android:name="com.example.manager_room.ui.user.UserContractFragment"
-        android:label="Hợp đồng" />
+        android:label="@string/nav_user_contract" />
 
     <fragment
         android:id="@+id/navigation_user_invoices"
         android:name="com.example.manager_room.ui.user.UserInvoiceListFragment"
-        android:label="Danh sách Hóa đơn" />
+        android:label="@string/nav_user_invoices_label" />
 
     <fragment
         android:id="@+id/navigation_user_profile"
         android:name="com.example.manager_room.ui.user.UserProfileFragment"
-        android:label="Hồ sơ cá nhân" />
+        android:label="@string/nav_user_profile_label" />
 </navigation>

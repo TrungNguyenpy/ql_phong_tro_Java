@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phần 6B: chiều cao khung ảnh phòng ở trang chính người thuê -->
+    <dimen name="home_photo_height">180dp</dimen>
+</resources>

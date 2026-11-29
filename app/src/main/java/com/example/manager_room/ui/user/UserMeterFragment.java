@@ -9,7 +9,6 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 
@@ -49,7 +48,7 @@ public class UserMeterFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        userViewModel = new ViewModelProvider(this).get(UserViewModel.class);
+        userViewModel = UserViewModel.of(this);
 
         // Khởi tạo RecyclerView Lịch sử
         adapter = new MeterHistoryAdapter();
@@ -107,11 +106,11 @@ public class UserMeterFragment extends Fragment {
         int electricUsed = MeterUsage.electric(latest);
         int waterUsed = MeterUsage.water(latest);
 
-        binding.tvElectricTitle.setText("⚡ Điện (T" + latest.getMonth() + "/" + latest.getYear() + "):");
-        binding.tvElectricValue.setText(electricUsed + " kWh");
+        binding.tvElectricTitle.setText(getString(R.string.meter_user_electric_title, latest.getMonth(), latest.getYear()));
+        binding.tvElectricValue.setText(getString(R.string.meter_user_electric_value, electricUsed));
 
-        binding.tvWaterTitle.setText("💧 Nước (T" + latest.getMonth() + "/" + latest.getYear() + "):");
-        binding.tvWaterValue.setText(waterUsed + " m³");
+        binding.tvWaterTitle.setText(getString(R.string.meter_user_water_title, latest.getMonth(), latest.getYear()));
+        binding.tvWaterValue.setText(getString(R.string.meter_user_water_value, waterUsed));
     }
 
     // Dựng Biểu đồ Cột Đôi Song Song 2 Trục Y tách biệt

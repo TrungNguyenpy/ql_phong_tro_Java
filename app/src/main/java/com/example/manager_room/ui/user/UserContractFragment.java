@@ -9,7 +9,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.ViewModelProvider;
 
 import com.example.manager_room.R;
 import com.example.manager_room.data.entity.Contract;
@@ -40,7 +39,7 @@ public class UserContractFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        userViewModel = new ViewModelProvider(this).get(UserViewModel.class);
+        userViewModel = UserViewModel.of(this);
         loaded = false;
 
         binding.stateUserContract.setContentView(binding.scrollUserContract);

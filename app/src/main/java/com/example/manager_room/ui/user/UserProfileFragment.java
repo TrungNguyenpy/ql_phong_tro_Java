@@ -13,7 +13,6 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
-import androidx.lifecycle.ViewModelProvider;
 
 import com.example.manager_room.R;
 import com.example.manager_room.databinding.DialogChangePasswordBinding;
@@ -45,7 +44,7 @@ public class UserProfileFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         sessionManager = new SessionManager(requireContext());
-        userViewModel = new ViewModelProvider(this).get(UserViewModel.class);
+        userViewModel = UserViewModel.of(this);
 
         binding.stateProfile.setContentView(binding.svProfile);
         FormUtils.clearErrorOnType(binding.tilFullName, binding.tilPhone, binding.tilIdentityCard);
@@ -95,7 +94,10 @@ public class UserProfileFragment extends Fragment {
         });
         binding.btnLogout.setOnClickListener(v -> {
             sessionManager.clearSession();
-            startActivity(new Intent(requireActivity(), LoginActivity.class));
+            Intent intent = new Intent(requireActivity(), LoginActivity.class);
+            // Xóa cả ngăn xếp: không thể bấm Back để quay về màn hình của tài khoản vừa đăng xuất
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
             requireActivity().finish();
         });
     }

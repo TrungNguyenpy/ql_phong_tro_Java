@@ -741,4 +741,33 @@ Hóa đơn chưa thu: %3$d (%4$s)</string>
     <string name="inv_detail_reading_electric">Điện: số cũ %1$d → số mới %2$d · dùng %3$d kWh</string>
     <string name="inv_detail_reading_water">Nước: số cũ %1$d → số mới %2$d · dùng %3$d m³</string>
     <string name="inv_detail_transfer">Báo chuyển khoản</string>
+
+    <!-- Phần 6B: trang chính người thuê, điều hướng, điện nước -->
+    <string name="home_welcome_default">Xin chào, Khách thuê!</string>
+    <string name="home_subtitle">Chào mừng bạn quay trở lại ứng dụng</string>
+    <string name="home_room_section">THÔNG TIN PHÒNG THUÊ</string>
+    <string name="home_finance_section">TÀI CHÍNH CỦA BẠN</string>
+    <string name="home_invoice_section">HÓA ĐƠN MỚI NHẤT</string>
+    <string name="home_contract_section">HỢP ĐỒNG</string>
+    <string name="home_photo_cd_default">Ảnh phòng</string>
+    <string name="home_inv_loading">Đang tải hóa đơn…</string>
+    <string name="home_inv_none">Chưa có hóa đơn nào cho hợp đồng này.</string>
+    <string name="home_inv_error">Không tải được hóa đơn. Chạm vào thẻ để thử lại.</string>
+    <string name="home_inv_error_permission">Bạn không có quyền xem hóa đơn.</string>
+    <string name="home_btn_invoices">Xem hóa đơn</string>
+    <string name="home_btn_invoices_report">Xem và báo chuyển khoản</string>
+    <string name="home_contract_days">Còn %1$d ngày</string>
+    <string name="home_contract_end">Hết hạn: %1$s</string>
+    <string name="home_contract_open_cd">Mở tab Hợp đồng</string>
+    <string name="nav_user_home">Trang chính</string>
+    <string name="nav_user_meter">Điện nước</string>
+    <string name="nav_user_contract">Hợp đồng</string>
+    <string name="nav_user_invoices">Hóa đơn</string>
+    <string name="nav_user_profile">Cá nhân</string>
+    <string name="nav_user_invoices_label">Danh sách Hóa đơn</string>
+    <string name="nav_user_profile_label">Hồ sơ cá nhân</string>
+    <string name="meter_user_electric_title">⚡ Điện (T%1$d/%2$d):</string>
+    <string name="meter_user_water_title">💧 Nước (T%1$d/%2$d):</string>
+    <string name="meter_user_electric_value">%1$d kWh</string>
+    <string name="meter_user_water_value">%1$d m³</string>
 </resources>
